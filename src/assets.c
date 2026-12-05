@@ -123,7 +123,7 @@ void InitGameAssets(GameAssets *assets) {
 
     /* ---- 3 Isole randomizzate (y=499, x=103/169/235, celle 65x65) ---- */
     for (int i = 0; i < ISLAND_SPRITE_COUNT; i++) {
-        assets->islands[i] = AtlasRect(104.0f + i * 66.0f, 500.0f, 61.0f, 63.0f, sx, sy);
+        assets->islands[i] = AtlasRect(104.0f + i * 66.0f, 500.0f, 60.0f, 63.0f, sx, sy);
     }
 
     /* ---- Icona vite HUD (mini P-38 a x=136, y=202) e loghi 1945 ---- */

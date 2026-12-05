@@ -49,22 +49,23 @@ static void UpdateBackground(Game *g, float dt) {
         g->seaScroll -= 48.0f;
     }
 
-    /* Isole randomizzate a scorrimento verticale (slide p. 14) */
+    /* Isole (sprite 64x64 centrato -> mezza altezza 32px, margine sicuro 48px) */
     for (size_t i = 0; i < g->islands.count; i++) {
         Island *isl = (Island *)aiv_vector_at(&g->islands, i);
         isl->pos.y += isl->speed * dt;
-        if (isl->pos.y > PLAYFIELD_HEIGHT + 48.0f) {
-            isl->pos.y = (float)GetRandomValue(-180, -48);
-            isl->pos.x = (float)GetRandomValue(48, SCREEN_WIDTH - 48);
+        if (isl->pos.y > SCREEN_HEIGHT + 48.0f) {
+            isl->pos.y = -48.0f;
+            isl->pos.x = (float)GetRandomValue(40, SCREEN_WIDTH - 40);
             isl->spriteIndex = GetRandomValue(0, ISLAND_SPRITE_COUNT - 1);
         }
     }
 
+    /* Nuvole (raggio proporzionale a scale -> margine sicuro 80px) */
     for (size_t i = 0; i < g->clouds.count; i++) {
         Cloud *c = (Cloud *)aiv_vector_at(&g->clouds, i);
         c->pos.y += c->speed * dt;
-        if (c->pos.y - c->scale > PLAYFIELD_HEIGHT) {
-            c->pos.y = -c->scale * 2.0f;
+        if (c->pos.y > SCREEN_HEIGHT + 80.0f) {
+            c->pos.y = -80.0f;
             c->pos.x = (float)GetRandomValue(0, SCREEN_WIDTH);
         }
     }
@@ -77,7 +78,7 @@ static void DrawBackground(const Game *g) {
     if (g->assets.loaded) {
         const int tileSize = 32;
         int offsetY = (int)g->seaScroll;
-        for (int y = -tileSize; y < PLAYFIELD_HEIGHT + tileSize; y += tileSize) {
+        for (int y = -tileSize; y < SCREEN_HEIGHT + tileSize; y += tileSize) {
             for (int x = 0; x < SCREEN_WIDTH; x += tileSize) {
                 Rectangle dst = { (float)x, (float)(y + offsetY), (float)tileSize, (float)tileSize };
                 DrawTexturePro(g->assets.atlas, g->assets.seaTile, dst, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
@@ -275,7 +276,6 @@ void UpdateGame(Game *g, float dt) {
 
 void DrawGame(const Game *g) {
 
-    BeginDrawing();
     DrawBackground(g);
 
     if (g->state == STATE_PLAYING || g->state == STATE_GAMEOVER) {
@@ -328,7 +328,6 @@ void DrawGame(const Game *g) {
         DrawText(retry, (SCREEN_WIDTH - MeasureText(retry, 18)) / 2, 270, 18, GOLD);
     }
 
-    EndDrawing();
 }
 
 void DestroyGame(Game *g) {
