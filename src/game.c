@@ -1,6 +1,6 @@
 /*
  * ============================================================================
- * game.c - Gestione degli stati di gioco, Menu Selection, sfondo e HUD 1945
+ * src/game.c - Gestione degli stati di gioco, Menu Selection, sfondo e HUD 1945
  * ============================================================================
  */
 #include "game.h"
@@ -121,6 +121,12 @@ void InitGame(Game *g) {
     aiv_vector_init(&g->particles, sizeof(Particle));
     aiv_vector_init(&g->clouds, sizeof(Cloud));
 
+    /* Pre-allocazione (pooling): zero malloc/realloc durante il gameplay normale */
+    aiv_vector_reserve(&g->bullets, POOL_BULLETS_CAPACITY);
+    aiv_vector_reserve(&g->enemies, POOL_ENEMIES_CAPACITY);
+    aiv_vector_reserve(&g->particles, POOL_PARTICLES_CAPACITY);
+    aiv_vector_reserve(&g->clouds, INITIAL_CLOUDS);
+
     InitClouds(&g->clouds, INITIAL_CLOUDS);
 }
 
@@ -148,6 +154,12 @@ void ResetGame(Game *g) {
 }
 
 void UpdateGame(Game *g, float dt) {
+
+    UpdateGameAudio(&g->audio);
+    if (IsKeyPressed(KEY_M)) {
+        ToggleAudioMute(&g->audio);
+    }
+
     UpdateBackground(g, dt);
     UpdateParticles(&g->particles, dt);
 
@@ -216,7 +228,7 @@ void DrawGame(const Game *g) {
         DrawText(exitTxt, (SCREEN_WIDTH - MeasureText(exitTxt, 28)) / 2, 276, 28,
                  (g->menuSelection == 1) ? YELLOW : WHITE);
 
-        const char *ctrl = "WASD / FRECCE: Muovi   |   SPAZIO: Spara";
+        const char *ctrl = "WASD / FRECCE: Muovi   |   SPAZIO: Spara   |   M: Muta";
         DrawText(ctrl, (SCREEN_WIDTH - MeasureText(ctrl, 16)) / 2, 360, 16, LIGHTGRAY);
     } else if (g->state == STATE_GAMEOVER) {
         DrawRectangle(0, 0, SCREEN_WIDTH, PLAYFIELD_HEIGHT, Fade(BLACK, 0.55f));

@@ -1,6 +1,6 @@
 /*
  * ============================================================================
- * game.h - Tipi di dato condivisi e stato del gioco
+ * include/game.h - Tipi di dato condivisi e stato del gioco
  * ============================================================================
  */
 #ifndef GAME_H
@@ -8,6 +8,7 @@
 
 #include "raylib.h"
 #include "aiv_vector.h"
+#include "audio.h"
 #include <stdbool.h>
 
 /* ============================================================================
@@ -19,6 +20,11 @@
 #define PLAYFIELD_HEIGHT     (SCREEN_HEIGHT - HUD_HEIGHT)
 
 #define INITIAL_CLOUDS       10
+
+/* Capacità pre-allocate per il pooling di proiettili, nemici e particelle */
+#define POOL_BULLETS_CAPACITY    128
+#define POOL_ENEMIES_CAPACITY     64
+#define POOL_PARTICLES_CAPACITY  256
 
 #define PLAYER_SPEED         260.0f
 #define PLAYER_FIRE_RATE     0.16f
@@ -96,6 +102,7 @@ typedef struct {
     bool shouldQuit;
 
     Player player;
+    GameAudio audio;
 
     aiv_vector_t bullets;   /* elementi di tipo Bullet */
     aiv_vector_t enemies;   /* elementi di tipo Enemy */

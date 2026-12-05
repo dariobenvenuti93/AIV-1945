@@ -1,6 +1,6 @@
 /*
  * ============================================================================
- * entities.c - Implementazione di Player, Nemici, Proiettili e Particelle
+ * src/entities.c - Implementazione di Player, Nemici, Proiettili e Particelle
  *              con collisioni rettangolari (CheckCollisionRecs) e aiv_vector_t
  * ============================================================================
  */
@@ -35,6 +35,7 @@ void SpawnBullet(aiv_vector_t *bullets, Vector2 pos, Vector2 vel, Vector2 size, 
 }
 
 void SpawnExplosion(aiv_vector_t *particles, Vector2 pos, Color baseColor, int amount) {
+
     for (int i = 0; i < amount; i++) {
         float angle = (float)GetRandomValue(0, 359) * DEG2RAD;
         float speed = (float)GetRandomValue(40, 190);
@@ -121,6 +122,8 @@ void DamagePlayer(Game *g, int amount) {
     }
 
     p->hp -= amount;
+    PlayPlayerExplosionSound(&g->audio);
+
     if (p->hp > 0) {
         p->invulnTimer = 0.7f;
         return;
@@ -195,6 +198,7 @@ void UpdatePlayer(Game *g, float dt) {
         SpawnBullet(&g->bullets, leftGun, vel, bSize, true);
         SpawnBullet(&g->bullets, rightGun, vel, bSize, true);
         p->fireCooldown = PLAYER_FIRE_RATE;
+        PlayShootSound(&g->audio);
     }
 }
 
@@ -313,6 +317,7 @@ void UpdateBullets(Game *g, float dt) {
                 aiv_vector_remove_swap(&g->bullets, j);
                 aiv_vector_remove_swap(&g->bullets, i);
                 SpawnExplosion(&g->particles, clashPos, WHITE, 6);
+                PlayEnemyExplosionSound(&g->audio);
                 collided = true;
                 break;
             }
@@ -360,6 +365,7 @@ void UpdateBullets(Game *g, float dt) {
                         }
                         g->wave = 1 + (g->score / 1000);
                         SpawnExplosion(&g->particles, deathPos, ORANGE, 20);
+                        PlayEnemyExplosionSound(&g->audio);
                     }
                     break;
                 }

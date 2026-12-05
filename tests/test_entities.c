@@ -159,3 +159,24 @@ CLOVE_TEST(UpdateParticlesRemovesExpiredParticle) {
 
     CLOVE_SIZET_EQ(0, testGame.particles.count);
 }
+
+CLOVE_TEST(InitGamePreallocatesPoolsAndReusesMemory) {
+    CLOVE_SIZET_EQ(POOL_BULLETS_CAPACITY, testGame.bullets.capacity);
+    CLOVE_SIZET_EQ(POOL_ENEMIES_CAPACITY, testGame.enemies.capacity);
+    CLOVE_SIZET_EQ(POOL_PARTICLES_CAPACITY, testGame.particles.capacity);
+
+    /* Verifica che spawn e rimozione riutilizzino lo stesso buffer senza realloc */
+    void *initialBuffer = testGame.bullets.items;
+    CLOVE_NOT_NULL(initialBuffer);
+
+    for (int i = 0; i < 32; i++) {
+        SpawnBullet(&testGame.bullets,
+                    (Vector2){ 100.0f, 100.0f },
+                    (Vector2){ 0.0f, -500.0f },
+                    (Vector2){ 6.0f, 14.0f },
+                    true);
+    }
+
+    CLOVE_PTR_EQ(initialBuffer, testGame.bullets.items);
+    CLOVE_SIZET_EQ(POOL_BULLETS_CAPACITY, testGame.bullets.capacity);
+}

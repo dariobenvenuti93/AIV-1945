@@ -7,7 +7,9 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 include(FetchContent)
 
-
+# ============================================================================
+# 1. Dipendenze esterne (raylib + clove-unit)
+# ============================================================================
 
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES    OFF CACHE BOOL "" FORCE)
@@ -28,7 +30,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(clove_unit)
 
-
+# ============================================================================
+# 2. Libreria aiv-collections (in extern/aiv-collections)
+# ============================================================================
 
 add_library(aiv_collections STATIC
         extern/aiv-collections/aiv_vector.c
@@ -39,9 +43,14 @@ target_include_directories(aiv_collections PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/extern/aiv-collections
 )
 
+# ============================================================================
+# 3. Libreria core (logica di gioco condivisa tra eseguibile e unit test)
+# ============================================================================
+
 add_library(game1945_core STATIC
         src/game.c
         src/entities.c
+        src/audio.c
 )
 target_include_directories(game1945_core PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -61,13 +70,16 @@ else()
     target_compile_options(game1945_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-
+# ============================================================================
+# 4. Eseguibile principale del gioco
+# ============================================================================
 
 add_executable(game1945
         src/main.c
 )
 target_link_libraries(game1945 PRIVATE game1945_core)
 
+# Copia automatica della cartella assets accanto all'eseguibile (se presente)
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets")
     add_custom_command(TARGET game1945 POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -75,6 +87,10 @@ if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets")
             "$<TARGET_FILE_DIR:game1945>/assets"
     )
 endif()
+
+# ============================================================================
+# 5. Unit Test con CLove-Unit + CTest
+# ============================================================================
 
 option(BUILD_TESTS "Compila gli unit test con clove-unit" ON)
 

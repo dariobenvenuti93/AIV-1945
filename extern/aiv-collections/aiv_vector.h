@@ -19,6 +19,11 @@ aiv_vector_t aiv_vector_new();
 /// @param item_size size of an element collected in the vector
 void aiv_vector_init(aiv_vector_t* v, size_t item_size);
 
+/// @brief Pre-allocate memory for at least new_capacity elements (object pooling)
+/// @param vec
+/// @param new_capacity
+void aiv_vector_reserve(aiv_vector_t* vec, size_t new_capacity);
+
 /// @brief Append an item to a vector
 /// @param vec 
 /// @param item 

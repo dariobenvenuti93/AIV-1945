@@ -18,6 +18,19 @@ void aiv_vector_init(aiv_vector_t* v, size_t item_size) {
     v->item_size = item_size;
 }
 
+void aiv_vector_reserve(aiv_vector_t* vec, size_t new_capacity) {
+    if (new_capacity <= vec->capacity || vec->item_size == 0) {
+        return;
+    }
+    void* new_items = realloc(vec->items, new_capacity * vec->item_size);
+    if (!new_items) {
+        return; /* Se fallisce, vec->items resta integro senza leak */
+    }
+
+    vec->items = new_items;
+    vec->capacity = new_capacity;
+}
+
 void aiv_vector_add(aiv_vector_t* vec, const void* item) {
     if (vec->count == vec->capacity) {
         size_t new_capacity = vec->capacity == 0 ? 8 : vec->capacity * 2;

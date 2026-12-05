@@ -1,6 +1,6 @@
 /*
  * ============================================================================
- * entities.h - Dichiarazioni per hitbox, spawn, update e rendering
+ * include/entities.h - Dichiarazioni per hitbox, spawn, update e rendering
  * ============================================================================
  */
 #ifndef ENTITIES_H

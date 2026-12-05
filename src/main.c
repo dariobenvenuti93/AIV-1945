@@ -1,17 +1,20 @@
 /*
 * ============================================================================
- * main.c - Entry point minimale per 1945 Arcade Clone (C99 + raylib)
+ * src/main.c - Entry point minimale per 1945 Arcade Clone (C99 + raylib)
  * ============================================================================
  */
+#include "audio.h"
 #include "raylib.h"
 #include "game.h"
 
 int main(void) {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "1945");
+    InitAudioDevice();
     SetTargetFPS(60);
 
     Game game;
     InitGame(&game);
+    InitGameAudio(&game.audio);
 
     while (!WindowShouldClose() && !game.shouldQuit) {
         float dt = GetFrameTime();
@@ -23,7 +26,10 @@ int main(void) {
         DrawGame(&game);
     }
 
+    /* Chiusura in ordine inverso all'inizializzazione: zero memory leak */
+    UnloadGameAudio(&game.audio);
     DestroyGame(&game);
+    CloseAudioDevice();
     CloseWindow();
     return 0;
 }
