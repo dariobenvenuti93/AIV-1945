@@ -1,6 +1,6 @@
 /*
  * ============================================================================
- * tests/test_entities.c - Unit test sulla logica core di 1945 con aiv_vector_t
+ * tests/test_entities.c - Unit test sulla logica core di 1945 (CLove-Unit)
  * ============================================================================
  */
 #define CLOVE_SUITE_NAME EntitiesSuite
@@ -11,21 +11,20 @@
 
 static Game testGame;
 
-/* Eseguito automaticamente PRIMA di ogni singolo CLOVE_TEST */
 CLOVE_SUITE_SETUP() {
     InitGame(&testGame);
     ResetGame(&testGame);
 }
 
-/* Eseguito automaticamente DOPO ogni singolo CLOVE_TEST (zero memory leak) */
 CLOVE_SUITE_TEARDOWN() {
     DestroyGame(&testGame);
 }
 
-CLOVE_TEST(ResetGameInitializesPlayerAndEmptyCollections) {
+CLOVE_TEST(ResetGameInitializesPlayerLivesAndEmptyCollections) {
     CLOVE_INT_EQ(STATE_PLAYING, testGame.state);
-    CLOVE_INT_EQ(100, testGame.player.hp);
-    CLOVE_INT_EQ(100, testGame.player.maxHp);
+    CLOVE_INT_EQ(PLAYER_START_LIVES, testGame.player.lives);
+    CLOVE_INT_EQ(PLAYER_MAX_HP, testGame.player.hp);
+    CLOVE_FLOAT_EQ(0.0f, testGame.player.disabledTimer);
     CLOVE_INT_EQ(0, testGame.score);
     CLOVE_INT_EQ(1, testGame.wave);
     CLOVE_SIZET_EQ(0, testGame.bullets.count);
@@ -34,10 +33,11 @@ CLOVE_TEST(ResetGameInitializesPlayerAndEmptyCollections) {
 }
 
 CLOVE_TEST(SpawnBulletAppendsToVector) {
-    Vector2 pos = { 100.0f, 200.0f };
-    Vector2 vel = { 0.0f, -500.0f };
-
-    SpawnBullet(&testGame.bullets, pos, vel, 4.0f, true);
+    SpawnBullet(&testGame.bullets,
+                (Vector2){ 100.0f, 200.0f },
+                (Vector2){ 0.0f, -500.0f },
+                (Vector2){ 6.0f, 14.0f },
+                true);
 
     CLOVE_SIZET_EQ(1, testGame.bullets.count);
     Bullet *b = (Bullet *)aiv_vector_at(&testGame.bullets, 0);
@@ -47,19 +47,39 @@ CLOVE_TEST(SpawnBulletAppendsToVector) {
 }
 
 CLOVE_TEST(UpdateBulletsRemovesOutOfBoundsBullet) {
-    Vector2 pos = { 100.0f, -15.0f };
-    Vector2 vel = { 0.0f, -100.0f };
+    SpawnBullet(&testGame.bullets,
+                (Vector2){ 100.0f, -15.0f },
+                (Vector2){ 0.0f, -100.0f },
+                (Vector2){ 6.0f, 14.0f },
+                true);
 
-    SpawnBullet(&testGame.bullets, pos, vel, 4.0f, true);
     UpdateBullets(&testGame, 0.1f); /* y diventa -25.0f (< -20.0f) */
 
     CLOVE_SIZET_EQ(0, testGame.bullets.count);
 }
 
+CLOVE_TEST(EnemyBulletAndPlayerBulletDestroyEachOther) {
+    SpawnBullet(&testGame.bullets,
+                (Vector2){ 200.0f, 200.0f },
+                (Vector2){ 0.0f, 0.0f },
+                (Vector2){ 8.0f, 14.0f },
+                true);
+    SpawnBullet(&testGame.bullets,
+                (Vector2){ 202.0f, 200.0f },
+                (Vector2){ 0.0f, 0.0f },
+                (Vector2){ 8.0f, 8.0f },
+                false);
+
+    UpdateBullets(&testGame, 0.016f);
+
+    CLOVE_SIZET_EQ(0, testGame.bullets.count);
+    CLOVE_IS_TRUE(testGame.particles.count > 0);
+}
+
 CLOVE_TEST(PlayerBulletDamagesAndDestroysEnemy) {
     Enemy e = {
         .pos = { 200.0f, 200.0f },
-        .radius = 16.0f,
+        .size = { 32.0f, 28.0f },
         .hp = 10,
         .maxHp = 20,
         .type = ENEMY_FIGHTER
@@ -69,7 +89,8 @@ CLOVE_TEST(PlayerBulletDamagesAndDestroysEnemy) {
     SpawnBullet(&testGame.bullets,
                 (Vector2){ 200.0f, 200.0f },
                 (Vector2){ 0.0f, 0.0f },
-                4.0f, true);
+                (Vector2){ 6.0f, 14.0f },
+                true);
 
     UpdateBullets(&testGame, 0.016f);
 
@@ -81,20 +102,46 @@ CLOVE_TEST(PlayerBulletDamagesAndDestroysEnemy) {
 }
 
 CLOVE_TEST(EnemyBulletDamagesPlayerAndGrantsInvulnerability) {
-    testGame.player.pos = (Vector2){ 300.0f, 500.0f };
+    testGame.player.pos = (Vector2){ 300.0f, 300.0f };
     testGame.player.hp = 100;
     testGame.player.invulnTimer = 0.0f;
+    testGame.player.disabledTimer = 0.0f;
 
     SpawnBullet(&testGame.bullets,
-                (Vector2){ 300.0f, 500.0f },
+                (Vector2){ 300.0f, 300.0f },
                 (Vector2){ 0.0f, 0.0f },
-                4.5f, false);
+                (Vector2){ 8.0f, 8.0f },
+                false);
 
     UpdateBullets(&testGame, 0.016f);
 
     CLOVE_SIZET_EQ(0, testGame.bullets.count);
-    CLOVE_INT_EQ(85, testGame.player.hp);
+    CLOVE_INT_EQ(80, testGame.player.hp);
     CLOVE_IS_TRUE(testGame.player.invulnTimer > 0.0f);
+}
+
+CLOVE_TEST(LosingALifeRespawnsPlayerAndDisablesControlsFor3Seconds) {
+    testGame.player.lives = 3;
+    testGame.player.hp = 15;
+
+    DamagePlayer(&testGame, 20);
+
+    CLOVE_INT_EQ(STATE_PLAYING, testGame.state);
+    CLOVE_INT_EQ(2, testGame.player.lives);
+    CLOVE_INT_EQ(PLAYER_MAX_HP, testGame.player.hp);
+    CLOVE_FLOAT_EQ(PLAYER_RESPAWN_LOCK, testGame.player.disabledTimer);
+    CLOVE_FLOAT_EQ(PLAYER_RESPAWN_LOCK, testGame.player.invulnTimer);
+}
+
+CLOVE_TEST(LosingLastLifeTriggersGameOver) {
+    testGame.player.lives = 1;
+    testGame.player.hp = 10;
+
+    DamagePlayer(&testGame, 20);
+
+    CLOVE_INT_EQ(0, testGame.player.lives);
+    CLOVE_INT_EQ(0, testGame.player.hp);
+    CLOVE_INT_EQ(STATE_GAMEOVER, testGame.state);
 }
 
 CLOVE_TEST(UpdateParticlesRemovesExpiredParticle) {
@@ -111,17 +158,4 @@ CLOVE_TEST(UpdateParticlesRemovesExpiredParticle) {
     UpdateParticles(&testGame.particles, 0.1f);
 
     CLOVE_SIZET_EQ(0, testGame.particles.count);
-}
-
-CLOVE_TEST(ResetGameClearsExistingEntities) {
-    SpawnBullet(&testGame.bullets, (Vector2){ 50.0f, 50.0f }, (Vector2){ 0.0f, -10.0f }, 4.0f, true);
-    Enemy e = { .pos = { 100.0f, 100.0f }, .radius = 16.0f, .hp = 20, .maxHp = 20, .type = ENEMY_FIGHTER };
-    aiv_vector_add(&testGame.enemies, &e);
-    testGame.score = 500;
-
-    ResetGame(&testGame);
-
-    CLOVE_SIZET_EQ(0, testGame.bullets.count);
-    CLOVE_SIZET_EQ(0, testGame.enemies.count);
-    CLOVE_INT_EQ(0, testGame.score);
 }

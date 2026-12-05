@@ -1,11 +1,34 @@
+/*
+ * ============================================================================
+ * entities.c - Implementazione di Player, Nemici, Proiettili e Particelle
+ *              con collisioni rettangolari (CheckCollisionRecs) e aiv_vector_t
+ * ============================================================================
+ */
 #include "entities.h"
 #include <math.h>
 
-void SpawnBullet(aiv_vector_t *bullets, Vector2 pos, Vector2 vel, float radius, bool fromPlayer) {
+/* ============================================================================
+ * UTILITY HITBOX
+ * ============================================================================ */
+
+Rectangle GetEntityRect(Vector2 pos, Vector2 size) {
+    return (Rectangle){
+        .x = pos.x - size.x * 0.5f,
+        .y = pos.y - size.y * 0.5f,
+        .width = size.x,
+        .height = size.y
+    };
+}
+
+/* ============================================================================
+ * FUNZIONI DI SPAWN
+ * ============================================================================ */
+
+void SpawnBullet(aiv_vector_t *bullets, Vector2 pos, Vector2 vel, Vector2 size, bool fromPlayer) {
     Bullet b = {
         .pos = pos,
         .vel = vel,
-        .radius = radius,
+        .size = size,
         .fromPlayer = fromPlayer
     };
     aiv_vector_add(bullets, &b);
@@ -14,15 +37,15 @@ void SpawnBullet(aiv_vector_t *bullets, Vector2 pos, Vector2 vel, float radius, 
 void SpawnExplosion(aiv_vector_t *particles, Vector2 pos, Color baseColor, int amount) {
     for (int i = 0; i < amount; i++) {
         float angle = (float)GetRandomValue(0, 359) * DEG2RAD;
-        float speed = (float)GetRandomValue(45, 220);
-        float life  = (float)GetRandomValue(25, 65) / 100.0f;
+        float speed = (float)GetRandomValue(40, 190);
+        float life  = (float)GetRandomValue(25, 60) / 100.0f;
 
         Particle pt = {
             .pos = pos,
             .vel = (Vector2){ cosf(angle) * speed, sinf(angle) * speed },
             .life = life,
             .maxLife = life,
-            .size = (float)GetRandomValue(3, 8),
+            .size = (float)GetRandomValue(3, 7),
             .color = baseColor
         };
         aiv_vector_add(particles, &pt);
@@ -33,37 +56,48 @@ void SpawnEnemy(Game *g) {
     int roll = GetRandomValue(0, 99);
     EnemyType type = ENEMY_FIGHTER;
 
-    if (roll > 80 && g->wave >= 2) {
+    if (roll > 82 && g->wave >= 2) {
         type = ENEMY_BOMBER;
-    } else if (roll > 45) {
+    } else if (roll > 55) {
         type = ENEMY_ZIGZAG;
+    } else if (roll > 28) {
+        type = ENEMY_DIAGONAL;
     }
 
-    float startX = (float)GetRandomValue(50, SCREEN_WIDTH - 50);
+    float startX = (float)GetRandomValue(44, SCREEN_WIDTH - 44);
     Enemy e = { 0 };
-    e.pos = (Vector2){ startX, -40.0f };
+    e.pos = (Vector2){ startX, -32.0f };
     e.baseX = startX;
     e.type = type;
 
     switch (type) {
         case ENEMY_FIGHTER:
-            e.vel = (Vector2){ 0.0f, 165.0f + g->wave * 10.0f };
-            e.radius = 16.0f;
+            e.vel = (Vector2){ 0.0f, 130.0f + g->wave * 8.0f };
+            e.size = (Vector2){ 32.0f, 28.0f };
             e.maxHp = 20;
             e.fireTimer = (float)GetRandomValue(9, 18) / 10.0f;
             break;
 
+        case ENEMY_DIAGONAL: {
+            float dirX = (startX < SCREEN_WIDTH * 0.5f) ? 65.0f : -65.0f;
+            e.vel = (Vector2){ dirX, 120.0f + g->wave * 7.0f };
+            e.size = (Vector2){ 32.0f, 28.0f };
+            e.maxHp = 20;
+            e.fireTimer = (float)GetRandomValue(10, 19) / 10.0f;
+            break;
+        }
+
         case ENEMY_ZIGZAG:
-            e.vel = (Vector2){ 0.0f, 125.0f + g->wave * 8.0f };
-            e.radius = 17.0f;
+            e.vel = (Vector2){ 0.0f, 100.0f + g->wave * 6.0f };
+            e.size = (Vector2){ 34.0f, 28.0f };
             e.maxHp = 30;
-            e.fireTimer = (float)GetRandomValue(10, 20) / 10.0f;
+            e.fireTimer = (float)GetRandomValue(11, 20) / 10.0f;
             break;
 
         case ENEMY_BOMBER:
-            e.vel = (Vector2){ 0.0f, 75.0f + g->wave * 4.0f };
-            e.radius = 28.0f;
-            e.maxHp = 90 + g->wave * 15;
+            e.vel = (Vector2){ 0.0f, 60.0f + g->wave * 4.0f };
+            e.size = (Vector2){ 56.0f, 44.0f };
+            e.maxHp = 80 + g->wave * 15;
             e.fireTimer = 1.4f;
             break;
 
@@ -75,8 +109,59 @@ void SpawnEnemy(Game *g) {
     aiv_vector_add(&g->enemies, &e);
 }
 
+/* ============================================================================
+ * DANNO AL GIOCATORE (Energia -> Perdita Vita -> Blocco 3s + Blink -> GameOver)
+ * ============================================================================ */
+
+void DamagePlayer(Game *g, int amount) {
+    Player *p = &g->player;
+
+    if (g->state != STATE_PLAYING || p->invulnTimer > 0.0f || p->disabledTimer > 0.0f) {
+        return;
+    }
+
+    p->hp -= amount;
+    if (p->hp > 0) {
+        p->invulnTimer = 0.7f;
+        return;
+    }
+
+    /* Energia esaurita: il giocatore perde una vita */
+    SpawnExplosion(&g->particles, p->pos, RED, 36);
+    p->lives--;
+
+    if (p->lives > 0) {
+        p->hp = p->maxHp;
+        p->pos = (Vector2){ SCREEN_WIDTH * 0.5f, PLAYFIELD_HEIGHT - 56.0f };
+        p->disabledTimer = PLAYER_RESPAWN_LOCK; /* 3.0s senza controlli */
+        p->invulnTimer = PLAYER_RESPAWN_LOCK;   /* Invulnerabile durante il blink */
+        p->fireCooldown = 0.0f;
+    } else {
+        p->lives = 0;
+        p->hp = 0;
+        g->state = STATE_GAMEOVER;
+    }
+}
+
+/* ============================================================================
+ * LOGICA DI AGGIORNAMENTO (Update)
+ * ============================================================================ */
+
 void UpdatePlayer(Game *g, float dt) {
     Player *p = &g->player;
+
+    if (p->fireCooldown > 0.0f) p->fireCooldown -= dt;
+    if (p->invulnTimer > 0.0f)  p->invulnTimer -= dt;
+    p->propAnim += 30.0f * dt;
+
+    /* Se il giocatore ha appena perso una vita, controlli disabilitati per 3s */
+    if (p->disabledTimer > 0.0f) {
+        p->disabledTimer -= dt;
+        if (p->disabledTimer < 0.0f) {
+            p->disabledTimer = 0.0f;
+        }
+        return;
+    }
 
     Vector2 dir = { 0.0f, 0.0f };
     if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) dir.x -= 1.0f;
@@ -84,7 +169,6 @@ void UpdatePlayer(Game *g, float dt) {
     if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dir.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S)) dir.y += 1.0f;
 
-    /* Normalizzazione diagonale: 1 / sqrt(2) ~= 0.7071 */
     if (dir.x != 0.0f && dir.y != 0.0f) {
         dir.x *= 0.7071f;
         dir.y *= 0.7071f;
@@ -93,23 +177,23 @@ void UpdatePlayer(Game *g, float dt) {
     p->pos.x += dir.x * PLAYER_SPEED * dt;
     p->pos.y += dir.y * PLAYER_SPEED * dt;
 
-    /* Clamp dentro la finestra */
-    if (p->pos.x < 24.0f) p->pos.x = 24.0f;
-    if (p->pos.x > SCREEN_WIDTH - 24.0f) p->pos.x = SCREEN_WIDTH - 24.0f;
-    if (p->pos.y < 40.0f) p->pos.y = 40.0f;
-    if (p->pos.y > SCREEN_HEIGHT - 30.0f) p->pos.y = SCREEN_HEIGHT - 30.0f;
+    /* Clamp ai bordi dell'area di gioco (sopra la barra HUD) */
+    float halfW = p->size.x * 0.5f;
+    float halfH = p->size.y * 0.5f;
+    if (p->pos.x < halfW) p->pos.x = halfW;
+    if (p->pos.x > SCREEN_WIDTH - halfW) p->pos.x = SCREEN_WIDTH - halfW;
+    if (p->pos.y < halfH) p->pos.y = halfH;
+    if (p->pos.y > PLAYFIELD_HEIGHT - halfH) p->pos.y = PLAYFIELD_HEIGHT - halfH;
 
-    if (p->fireCooldown > 0.0f) p->fireCooldown -= dt;
-    if (p->invulnTimer > 0.0f)  p->invulnTimer -= dt;
-    p->propAnim += 30.0f * dt;
-
+    /* Sparo doppio (stile P-38) */
     if ((IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_Z)) && p->fireCooldown <= 0.0f) {
-        Vector2 leftGun  = { p->pos.x - 11.0f, p->pos.y - 16.0f };
-        Vector2 rightGun = { p->pos.x + 11.0f, p->pos.y - 16.0f };
-        Vector2 vel      = { 0.0f, -640.0f };
+        Vector2 leftGun  = { p->pos.x - 10.0f, p->pos.y - 16.0f };
+        Vector2 rightGun = { p->pos.x + 10.0f, p->pos.y - 16.0f };
+        Vector2 vel      = { 0.0f, -520.0f };
+        Vector2 bSize    = { 6.0f, 14.0f };
 
-        SpawnBullet(&g->bullets, leftGun, vel, 4.0f, true);
-        SpawnBullet(&g->bullets, rightGun, vel, 4.0f, true);
+        SpawnBullet(&g->bullets, leftGun, vel, bSize, true);
+        SpawnBullet(&g->bullets, rightGun, vel, bSize, true);
         p->fireCooldown = PLAYER_FIRE_RATE;
     }
 }
@@ -123,6 +207,8 @@ void UpdateEnemies(Game *g, float dt) {
         g->spawnTimer = baseDelay;
     }
 
+    Rectangle playerRect = GetEntityRect(g->player.pos, g->player.size);
+
     size_t i = 0;
     while (i < g->enemies.count) {
         Enemy *e = (Enemy *)aiv_vector_at(&g->enemies, i);
@@ -131,44 +217,53 @@ void UpdateEnemies(Game *g, float dt) {
         e->pos.y += e->vel.y * dt;
 
         if (e->type == ENEMY_ZIGZAG) {
-            e->pos.x = e->baseX + sinf(e->age * 3.5f) * 75.0f;
+            e->pos.x = e->baseX + sinf(e->age * 3.5f) * 65.0f;
         } else {
             e->pos.x += e->vel.x * dt;
+            /* Rimbalzo dolce ai bordi laterali per i nemici diagonali */
+            if (e->type == ENEMY_DIAGONAL &&
+                (e->pos.x < 24.0f || e->pos.x > SCREEN_WIDTH - 24.0f)) {
+                e->vel.x = -e->vel.x;
+            }
         }
 
-        if (e->pos.y > SCREEN_HEIGHT + 50.0f) {
+        if (e->pos.y > PLAYFIELD_HEIGHT + 40.0f) {
             aiv_vector_remove_swap(&g->enemies, i);
             continue;
         }
 
+        /* Sparo nemico */
         e->fireTimer -= dt;
-        if (e->fireTimer <= 0.0f && e->pos.y > 0.0f && e->pos.y < SCREEN_HEIGHT - 160.0f) {
+        if (e->fireTimer <= 0.0f && e->pos.y > 0.0f && e->pos.y < PLAYFIELD_HEIGHT - 110.0f) {
+            Vector2 ebSize = { 8.0f, 8.0f };
             if (e->type == ENEMY_BOMBER) {
-                SpawnBullet(&g->bullets, e->pos, (Vector2){ -80.0f, 240.0f }, 5.0f, false);
-                SpawnBullet(&g->bullets, e->pos, (Vector2){   0.0f, 260.0f }, 5.0f, false);
-                SpawnBullet(&g->bullets, e->pos, (Vector2){  80.0f, 240.0f }, 5.0f, false);
+                SpawnBullet(&g->bullets, e->pos, (Vector2){ -70.0f, 200.0f }, ebSize, false);
+                SpawnBullet(&g->bullets, e->pos, (Vector2){   0.0f, 220.0f }, ebSize, false);
+                SpawnBullet(&g->bullets, e->pos, (Vector2){  70.0f, 200.0f }, ebSize, false);
                 e->fireTimer = 1.9f;
             } else {
                 float dx = g->player.pos.x - e->pos.x;
                 float dy = g->player.pos.y - e->pos.y;
                 float angle = atan2f(dy, dx);
-                Vector2 vel = { cosf(angle) * 260.0f, sinf(angle) * 260.0f };
-                SpawnBullet(&g->bullets, e->pos, vel, 4.5f, false);
-                e->fireTimer = 1.6f;
+                Vector2 vel = { cosf(angle) * 210.0f, sinf(angle) * 210.0f };
+                SpawnBullet(&g->bullets, e->pos, vel, ebSize, false);
+                e->fireTimer = 1.7f;
             }
         }
 
-        if (g->player.invulnTimer <= 0.0f &&
-            CheckCollisionCircles(e->pos, e->radius, g->player.pos, PLAYER_RADIUS)) {
-            g->player.hp -= 25;
-            g->player.invulnTimer = 1.0f;
+        /* Collisione rettangolare nemico <-> giocatore */
+        Rectangle enemyRect = GetEntityRect(e->pos, e->size);
+        if (g->player.invulnTimer <= 0.0f && g->player.disabledTimer <= 0.0f &&
+            CheckCollisionRecs(enemyRect, playerRect)) {
             e->hp -= 40;
-            SpawnExplosion(&g->particles, g->player.pos, ORANGE, 18);
+            SpawnExplosion(&g->particles, g->player.pos, ORANGE, 16);
+            DamagePlayer(g, 35);
+            playerRect = GetEntityRect(g->player.pos, g->player.size);
 
             if (e->hp <= 0) {
-                Vector2 deathPos = e->pos; /* Salva PRIMA di remove_swap! */
+                Vector2 deathPos = e->pos;
                 aiv_vector_remove_swap(&g->enemies, i);
-                SpawnExplosion(&g->particles, deathPos, RED, 24);
+                SpawnExplosion(&g->particles, deathPos, RED, 20);
                 continue;
             }
         }
@@ -178,6 +273,7 @@ void UpdateEnemies(Game *g, float dt) {
 }
 
 void UpdateBullets(Game *g, float dt) {
+    /* PASSO 1: movimento e rimozione proiettili fuori schermo */
     size_t i = 0;
     while (i < g->bullets.count) {
         Bullet *b = (Bullet *)aiv_vector_at(&g->bullets, i);
@@ -186,18 +282,61 @@ void UpdateBullets(Game *g, float dt) {
         b->pos.y += b->vel.y * dt;
 
         if (b->pos.x < -20.0f || b->pos.x > SCREEN_WIDTH + 20.0f ||
-            b->pos.y < -20.0f || b->pos.y > SCREEN_HEIGHT + 20.0f) {
+            b->pos.y < -20.0f || b->pos.y > PLAYFIELD_HEIGHT + 20.0f) {
             aiv_vector_remove_swap(&g->bullets, i);
             continue;
         }
+        i++;
+    }
 
+    /* PASSO 2: collisione Enemy Bullet <-> Player Bullet (requisito slide p. 16) */
+    i = 0;
+    while (i < g->bullets.count) {
+        const Bullet *bi = (const Bullet *)aiv_vector_at(&g->bullets, i);
+        Rectangle rectI = GetEntityRect(bi->pos, bi->size);
+        bool collided = false;
+
+        for (size_t j = i + 1; j < g->bullets.count; j++) {
+            const Bullet *bj = (const Bullet *)aiv_vector_at(&g->bullets, j);
+            if (bi->fromPlayer == bj->fromPlayer) {
+                continue;
+            }
+
+            Rectangle rectJ = GetEntityRect(bj->pos, bj->size);
+            if (CheckCollisionRecs(rectI, rectJ)) {
+                Vector2 clashPos = {
+                    (bi->pos.x + bj->pos.x) * 0.5f,
+                    (bi->pos.y + bj->pos.y) * 0.5f
+                };
+
+                /* Rimuoviamo prima j (> i) e poi i: l'indice i resta valido! */
+                aiv_vector_remove_swap(&g->bullets, j);
+                aiv_vector_remove_swap(&g->bullets, i);
+                SpawnExplosion(&g->particles, clashPos, WHITE, 6);
+                collided = true;
+                break;
+            }
+        }
+
+        if (!collided) {
+            i++;
+        }
+    }
+
+    /* PASSO 3: collisione proiettili con Nemici o con il Giocatore */
+    Rectangle playerRect = GetEntityRect(g->player.pos, g->player.size);
+    i = 0;
+    while (i < g->bullets.count) {
+        const Bullet *b = (const Bullet *)aiv_vector_at(&g->bullets, i);
+        Rectangle bulletRect = GetEntityRect(b->pos, b->size);
         bool bulletRemoved = false;
 
         if (b->fromPlayer) {
             for (size_t j = 0; j < g->enemies.count; j++) {
                 Enemy *e = (Enemy *)aiv_vector_at(&g->enemies, j);
+                Rectangle enemyRect = GetEntityRect(e->pos, e->size);
 
-                if (CheckCollisionCircles(b->pos, b->radius, e->pos, e->radius)) {
+                if (CheckCollisionRecs(bulletRect, enemyRect)) {
                     Vector2 hitPos = b->pos;
                     aiv_vector_remove_swap(&g->bullets, i);
                     bulletRemoved = true;
@@ -210,29 +349,37 @@ void UpdateBullets(Game *g, float dt) {
                         EnemyType deathType = e->type;
                         aiv_vector_remove_swap(&g->enemies, j);
 
-                        int pts = (deathType == ENEMY_BOMBER) ? 300 : ((deathType == ENEMY_ZIGZAG) ? 150 : 100);
+                        int pts = 100;
+                        if (deathType == ENEMY_BOMBER)      pts = 300;
+                        else if (deathType == ENEMY_ZIGZAG) pts = 150;
+                        else if (deathType == ENEMY_DIAGONAL) pts = 120;
+
                         g->score += pts;
-                        if (g->score > g->highScore) g->highScore = g->score;
+                        if (g->score > g->highScore) {
+                            g->highScore = g->score;
+                        }
                         g->wave = 1 + (g->score / 1000);
-                        SpawnExplosion(&g->particles, deathPos, ORANGE, 22);
+                        SpawnExplosion(&g->particles, deathPos, ORANGE, 20);
                     }
                     break;
                 }
             }
         } else {
-            if (g->player.invulnTimer <= 0.0f &&
-                CheckCollisionCircles(b->pos, b->radius, g->player.pos, PLAYER_RADIUS)) {
+            if (g->player.invulnTimer <= 0.0f && g->player.disabledTimer <= 0.0f &&
+                CheckCollisionRecs(bulletRect, playerRect)) {
                 Vector2 hitPos = b->pos;
                 aiv_vector_remove_swap(&g->bullets, i);
                 bulletRemoved = true;
 
-                g->player.hp -= 15;
-                g->player.invulnTimer = 0.7f;
-                SpawnExplosion(&g->particles, hitPos, RED, 14);
+                SpawnExplosion(&g->particles, hitPos, RED, 12);
+                DamagePlayer(g, 20);
+                playerRect = GetEntityRect(g->player.pos, g->player.size);
             }
         }
 
-        if (!bulletRemoved) i++;
+        if (!bulletRemoved) {
+            i++;
+        }
     }
 }
 
@@ -255,62 +402,92 @@ void UpdateParticles(aiv_vector_t *particles, float dt) {
     }
 }
 
+/* ============================================================================
+ * RENDERING PROCEDURALE (pronto per essere sostituito con 1945-assets.zip)
+ * ============================================================================ */
+
 void DrawPlayer(const Player *p) {
-    /* Lampeggio durante i frame di invulnerabilità */
-    if (p->invulnTimer > 0.0f && ((int)(p->invulnTimer * 16.0f) % 2 == 0)) return;
+    /* Effetto blink durante invulnerabilità o blocco controlli di 3s */
+    float blinkTimer = (p->disabledTimer > 0.0f) ? p->disabledTimer : p->invulnTimer;
+    if (blinkTimer > 0.0f && ((int)(blinkTimer * 14.0f) % 2 == 0)) {
+        return;
+    }
 
-    float x = p->pos.x, y = p->pos.y;
-    DrawRectangle((int)x - 18, (int)y + 18, 36, 10, Fade(BLACK, 0.25f));
-    DrawRectangle((int)x - 24, (int)y - 4,  48, 10, (Color){ 195, 210, 225, 255 });
-    DrawRectangle((int)x - 13, (int)y - 16, 5,  32, (Color){ 170, 185, 200, 255 });
-    DrawRectangle((int)x + 8,  (int)y - 16, 5,  32, (Color){ 170, 185, 200, 255 });
-    DrawRectangle((int)x - 14, (int)y + 13, 28, 4,  (Color){ 150, 165, 180, 255 });
-    DrawRectangle((int)x - 5,  (int)y - 20, 10, 24, (Color){ 220, 230, 240, 255 });
-    DrawRectangle((int)x - 3,  (int)y - 12, 6,  10, (Color){ 60,  180, 255, 255 });
+    float x = p->pos.x;
+    float y = p->pos.y;
 
-    float propW = 4.0f + fabsf(sinf(p->propAnim)) * 6.0f;
-    DrawLineEx((Vector2){ x - 11.0f - propW, y - 18.0f }, (Vector2){ x - 11.0f + propW, y - 18.0f }, 2.0f, LIGHTGRAY);
-    DrawLineEx((Vector2){ x + 11.0f - propW, y - 18.0f }, (Vector2){ x + 11.0f + propW, y - 18.0f }, 2.0f, LIGHTGRAY);
+    DrawRectangle((int)x - 16, (int)y + 16, 32, 8,  Fade(BLACK, 0.25f));
+    DrawRectangle((int)x - 22, (int)y - 4,  44, 9,  (Color){ 215, 165, 65, 255 });
+    DrawRectangle((int)x - 22, (int)y + 1,  44, 4,  (Color){ 170, 120, 40, 255 });
+
+    DrawRectangle((int)x - 12, (int)y - 14, 5, 28,  (Color){ 195, 145, 50, 255 });
+    DrawRectangle((int)x + 7,  (int)y - 14, 5, 28,  (Color){ 195, 145, 50, 255 });
+    DrawRectangle((int)x - 13, (int)y + 11, 26, 4,  (Color){ 165, 115, 35, 255 });
+
+    DrawRectangle((int)x - 5, (int)y - 18, 10, 22,  (Color){ 235, 185, 80, 255 });
+    DrawRectangle((int)x - 3, (int)y - 10, 6, 9,    (Color){ 80, 195, 255, 255 });
+
+    float propW = 4.0f + fabsf(sinf(p->propAnim)) * 5.0f;
+    DrawLineEx((Vector2){ x - 10.0f - propW, y - 16.0f }, (Vector2){ x - 10.0f + propW, y - 16.0f }, 2.0f, LIGHTGRAY);
+    DrawLineEx((Vector2){ x + 10.0f - propW, y - 16.0f }, (Vector2){ x + 10.0f + propW, y - 16.0f }, 2.0f, LIGHTGRAY);
 }
 
 void DrawEnemy(const Enemy *e) {
-    float x = e->pos.x, y = e->pos.y;
+    float x = e->pos.x;
+    float y = e->pos.y;
+
     switch (e->type) {
         case ENEMY_FIGHTER:
-            DrawRectangle((int)x - 18, (int)y - 4,  36, 8,  (Color){ 190, 55, 55, 255 });
-            DrawRectangle((int)x - 4,  (int)y - 16, 8,  30, (Color){ 150, 35, 35, 255 });
+            DrawRectangle((int)x - 16, (int)y - 4,  32, 8,  (Color){ 215, 215, 220, 255 });
+            DrawRectangle((int)x - 4,  (int)y - 14, 8,  26, (Color){ 180, 45, 45, 255 });
+            DrawCircle((int)x - 9, (int)y, 3.0f, RED);
+            DrawCircle((int)x + 9, (int)y, 3.0f, RED);
+            break;
+
+        case ENEMY_DIAGONAL:
+            DrawRectangle((int)x - 16, (int)y - 4,  32, 8,  (Color){ 210, 130, 50, 255 });
+            DrawRectangle((int)x - 4,  (int)y - 14, 8,  26, (Color){ 165, 85, 30, 255 });
             DrawCircle((int)x, (int)y + 2, 3.5f, YELLOW);
             break;
 
         case ENEMY_ZIGZAG:
             DrawTriangle(
-                (Vector2){ x, y + 18.0f },
-                (Vector2){ x + 20.0f, y - 12.0f },
-                (Vector2){ x - 20.0f, y - 12.0f },
+                (Vector2){ x, y + 16.0f },
+                (Vector2){ x + 18.0f, y - 12.0f },
+                (Vector2){ x - 18.0f, y - 12.0f },
                 (Color){ 75, 165, 85, 255 }
             );
+            DrawCircle((int)x, (int)y - 2, 3.5f, (Color){ 220, 255, 180, 255 });
             break;
 
         case ENEMY_BOMBER: {
-            DrawRectangle((int)x - 34, (int)y - 8,  68, 16, (Color){ 95, 105, 90, 255 });
-            DrawRectangle((int)x - 8,  (int)y - 26, 16, 50, (Color){ 75, 85, 70, 255 });
-            /* Cast esplicito a float per evitare la divisione intera! */
+            DrawRectangle((int)x - 28, (int)y - 8,  56, 14, (Color){ 95, 105, 90, 255 });
+            DrawRectangle((int)x - 7,  (int)y - 22, 14, 42, (Color){ 75, 85, 70, 255 });
+            DrawRectangle((int)x - 16, (int)y - 22, 32, 5,  (Color){ 65, 75, 60, 255 });
+            DrawCircle((int)x, (int)y + 5, 4.5f, SKYBLUE);
+
             float ratio = (float)e->hp / (float)e->maxHp;
-            DrawRectangle((int)x - 26, (int)y - 36, 52, 5, DARKGRAY);
-            DrawRectangle((int)x - 26, (int)y - 36, (int)(52.0f * ratio), 5, RED);
+            DrawRectangle((int)x - 24, (int)y - 30, 48, 4, DARKGRAY);
+            DrawRectangle((int)x - 24, (int)y - 30, (int)(48.0f * ratio), 4, RED);
             break;
         }
-        default: break;
+
+        default:
+            break;
     }
 }
 
 void DrawBullets(const aiv_vector_t *bullets) {
     for (size_t i = 0; i < bullets->count; i++) {
         const Bullet *b = (const Bullet *)aiv_vector_at(bullets, i);
+        Rectangle r = GetEntityRect(b->pos, b->size);
+
         if (b->fromPlayer) {
-            DrawRectangle((int)b->pos.x - 2, (int)b->pos.y - 8, 4, 14, YELLOW);
+            DrawRectangleRec(r, YELLOW);
+            DrawCircleV(b->pos, 2.0f, WHITE);
         } else {
-            DrawCircleV(b->pos, b->radius, ORANGE);
+            DrawRectangleRec(r, RED);
+            DrawCircleV(b->pos, 2.5f, ORANGE);
         }
     }
 }

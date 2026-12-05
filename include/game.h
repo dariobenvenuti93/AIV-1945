@@ -1,3 +1,8 @@
+/*
+ * ============================================================================
+ * game.h - Tipi di dato condivisi e stato del gioco
+ * ============================================================================
+ */
 #ifndef GAME_H
 #define GAME_H
 
@@ -5,14 +10,25 @@
 #include "aiv_vector.h"
 #include <stdbool.h>
 
-#define SCREEN_WIDTH       600
-#define SCREEN_HEIGHT      800
-#define INITIAL_CLOUDS     10
+/* ============================================================================
+ * COSTANTI DI CONFIGURAZIONE (Target 640x480 + barra HUD inferiore)
+ * ============================================================================ */
+#define SCREEN_WIDTH         640
+#define SCREEN_HEIGHT        480
+#define HUD_HEIGHT           68
+#define PLAYFIELD_HEIGHT     (SCREEN_HEIGHT - HUD_HEIGHT)
 
-#define PLAYER_SPEED       320.0f
-#define PLAYER_FIRE_RATE   0.14f
-#define PLAYER_RADIUS      16.0f
+#define INITIAL_CLOUDS       10
 
+#define PLAYER_SPEED         260.0f
+#define PLAYER_FIRE_RATE     0.16f
+#define PLAYER_START_LIVES   3
+#define PLAYER_MAX_HP        100
+#define PLAYER_RESPAWN_LOCK  3.0f
+
+/* ============================================================================
+ * TIPI DI DATO (enum e typedef struct)
+ * ============================================================================ */
 typedef enum {
     STATE_MENU = 0,
     STATE_PLAYING,
@@ -20,33 +36,37 @@ typedef enum {
 } GameState;
 
 typedef enum {
-    ENEMY_FIGHTER = 0,
-    ENEMY_ZIGZAG,
-    ENEMY_BOMBER
+    ENEMY_FIGHTER = 0, /* Scende dritto */
+    ENEMY_DIAGONAL,    /* Scende in diagonale */
+    ENEMY_ZIGZAG,      /* Traiettoria sinusoidale con sinf() */
+    ENEMY_BOMBER       /* Lento, resistente, spara a ventaglio */
 } EnemyType;
 
 typedef struct {
     Vector2 pos;
+    Vector2 size;
+    int lives;
     int hp;
     int maxHp;
     float fireCooldown;
     float invulnTimer;
+    float disabledTimer; /* Controlli bloccati 3s dopo aver perso una vita */
     float propAnim;
 } Player;
 
 typedef struct {
     Vector2 pos;
     Vector2 vel;
-    float radius;
+    Vector2 size;
     bool fromPlayer;
 } Bullet;
 
 typedef struct {
     Vector2 pos;
     Vector2 vel;
+    Vector2 size;
     float baseX;
     float age;
-    float radius;
     int hp;
     int maxHp;
     float fireTimer;
@@ -69,14 +89,18 @@ typedef struct {
     float alpha;
 } Cloud;
 
+/* Struct principale: tutte le collezioni usano aiv_vector_t */
 typedef struct {
     GameState state;
+    int menuSelection; /* 0 = PLAY, 1 = EXIT */
+    bool shouldQuit;
+
     Player player;
 
-    aiv_vector_t bullets;   /* Bullet */
-    aiv_vector_t enemies;   /* Enemy */
-    aiv_vector_t particles; /* Particle */
-    aiv_vector_t clouds;    /* Cloud */
+    aiv_vector_t bullets;   /* elementi di tipo Bullet */
+    aiv_vector_t enemies;   /* elementi di tipo Enemy */
+    aiv_vector_t particles; /* elementi di tipo Particle */
+    aiv_vector_t clouds;    /* elementi di tipo Cloud */
 
     int score;
     int highScore;
@@ -85,6 +109,9 @@ typedef struct {
     float seaScroll;
 } Game;
 
+/* ============================================================================
+ * INTERFACCIA PUBBLICA DEL MODULO GAME
+ * ============================================================================ */
 void InitGame(Game *g);
 void ResetGame(Game *g);
 void UpdateGame(Game *g, float dt);
