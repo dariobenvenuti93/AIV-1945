@@ -141,7 +141,7 @@ static void DrawHUD(const Game *g) {
     char buf[64];
     DrawText("SCORE:", 210, hudY + 8, 18, GOLD);
     snprintf(buf, sizeof(buf), "%d", g->score);
-    DrawText(buf, 224, hudY + 32, 22, YELLOW);
+    DrawText(buf, 220, hudY + 26, 22, YELLOW);
 
     /* Wave & stato Audio */
     snprintf(buf, sizeof(buf), "WAVE %d", g->wave);
@@ -156,6 +156,16 @@ static void DrawHUD(const Game *g) {
         DrawRectangle(SCREEN_WIDTH - 132, hudY + 8, 118, 48, (Color){ 24, 96, 178, 255 });
         DrawRectangleLines(SCREEN_WIDTH - 132, hudY + 8, 118, 48, LIGHTGRAY);
         DrawText("1945", SCREEN_WIDTH - 104, hudY + 20, 24, GOLD);
+    }
+
+    if (g->player.weaponBoostTimer > 0.0f) {
+        float ratio = g->player.weaponBoostTimer / PERK_WEAPON_DURATION;
+        int powX = 210;
+        int powY = PLAYFIELD_HEIGHT + 50;
+
+        DrawText("POW", powX, powY, 14, GOLD);
+        DrawRectangle(powX + 40, powY + 2, 80, 10, DARKGRAY);
+        DrawRectangle(powX + 40, powY + 2, (int)(90.0f * ratio), 10, GOLD);
     }
 }
 
@@ -175,6 +185,7 @@ void InitGame(Game *g) {
     aiv_vector_init(&g->explosions, sizeof(ExplosionAnim));
     aiv_vector_init(&g->islands, sizeof(Island));
     aiv_vector_init(&g->clouds, sizeof(Cloud));
+    aiv_vector_init(&g->perks, sizeof(Perk));
 
     /* Pre-allocazione (pooling): zero malloc/realloc durante il gameplay normale */
     aiv_vector_reserve(&g->bullets, POOL_BULLETS_CAPACITY);
@@ -183,6 +194,7 @@ void InitGame(Game *g) {
     aiv_vector_reserve(&g->explosions, POOL_EXPLOSIONS_CAPACITY);
     aiv_vector_reserve(&g->islands, INITIAL_ISLANDS);
     aiv_vector_reserve(&g->clouds, INITIAL_CLOUDS);
+    aiv_vector_reserve(&g->perks, POOL_PERKS_CAPACITY);
 
     InitIslands(&g->islands, INITIAL_ISLANDS);
     InitClouds(&g->clouds, INITIAL_CLOUDS);
@@ -193,6 +205,7 @@ void ResetGame(Game *g) {
     aiv_vector_clear(&g->enemies);
     aiv_vector_clear(&g->particles);
     aiv_vector_clear(&g->explosions);
+    aiv_vector_clear(&g->perks);
 
     g->player = (Player){
         .pos = (Vector2){ SCREEN_WIDTH * 0.5f, PLAYFIELD_HEIGHT - 56.0f },
@@ -203,7 +216,8 @@ void ResetGame(Game *g) {
         .fireCooldown = 0.0f,
         .invulnTimer = 0.0f,
         .disabledTimer = 0.0f,
-        .propAnim = 0.0f
+        .propAnim = 0.0f,
+        .weaponBoostTimer = 0.0f
     };
 
     g->score = 0;
@@ -242,6 +256,7 @@ void UpdateGame(Game *g, float dt) {
             UpdatePlayer(g, dt);
             UpdateEnemies(g, dt);
             UpdateBullets(g, dt);
+            UpdatePerks(g, dt);
             break;
 
         case STATE_GAMEOVER:
@@ -264,6 +279,7 @@ void DrawGame(const Game *g) {
     DrawBackground(g);
 
     if (g->state == STATE_PLAYING || g->state == STATE_GAMEOVER) {
+        DrawPerks(&g->perks, &g->assets);
         for (size_t i = 0; i < g->enemies.count; i++) {
             DrawEnemy((const Enemy *)aiv_vector_at(&g->enemies, i), &g->assets);
         }
@@ -322,4 +338,5 @@ void DestroyGame(Game *g) {
     aiv_vector_destroy(&g->explosions);
     aiv_vector_destroy(&g->islands);
     aiv_vector_destroy(&g->clouds);
+    aiv_vector_destroy(&g->perks);
 }

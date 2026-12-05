@@ -180,3 +180,28 @@ CLOVE_TEST(InitGamePreallocatesPoolsAndReusesMemory) {
     CLOVE_PTR_EQ(initialBuffer, testGame.bullets.items);
     CLOVE_SIZET_EQ(POOL_BULLETS_CAPACITY, testGame.bullets.capacity);
 }
+
+CLOVE_TEST(PerksPoolReservedOnInit) {
+    CLOVE_SIZET_EQ(POOL_PERKS_CAPACITY, testGame.perks.capacity);
+    CLOVE_SIZET_EQ(0, testGame.perks.count);
+}
+
+CLOVE_TEST(PerkPickupAppliesEffects) {
+    testGame.state = STATE_PLAYING;
+    testGame.player.lives = 2;
+    testGame.player.hp = 50;
+    testGame.player.weaponBoostTimer = 0.0f;
+    testGame.player.disabledTimer = 0.0f;
+
+    /* Spawna i 3 perk esattamente sopra il giocatore */
+    SpawnPerk(&testGame.perks, testGame.player.pos, PERK_LIFE);
+    SpawnPerk(&testGame.perks, testGame.player.pos, PERK_HEAL);
+    SpawnPerk(&testGame.perks, testGame.player.pos, PERK_WEAPON);
+
+    UpdatePerks(&testGame, 0.016f);
+
+    CLOVE_SIZET_EQ(0, testGame.perks.count);
+    CLOVE_INT_EQ(3, testGame.player.lives);
+    CLOVE_INT_EQ(90, testGame.player.hp);
+    CLOVE_IS_TRUE(testGame.player.weaponBoostTimer > 0.0f);
+}

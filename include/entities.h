@@ -34,4 +34,10 @@ void DrawBullets(const aiv_vector_t *bullets, const GameAssets *assets);
 void DrawParticles(const aiv_vector_t *particles);
 void DrawExplosions(const aiv_vector_t *explosions, const GameAssets *assets);
 
+/* Gestione dei power up */
+void SpawnPerk(aiv_vector_t *perks, Vector2 pos, PerkType type);
+void MaybeSpawnPerk(aiv_vector_t *perks, Vector2 pos, EnemyType killedType);
+void UpdatePerks(Game *g, float dt);
+void DrawPerks(const aiv_vector_t *perks, const GameAssets *assets);
+
 #endif /* ENTITIES_H */

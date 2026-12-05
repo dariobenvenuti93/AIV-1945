@@ -37,6 +37,8 @@ typedef struct {
     Rectangle lifeIcon;
     Rectangle hudLogo;
     Rectangle menuLogo;
+
+    Rectangle perks[3]; /* 0 = LIFE, 1 = HEAL, 2 = WEAPON (POW) */
 } GameAssets;
 
 /* Carica l'atlas, imposta la Window Icon e calcola tutti i rettangoli sorgente */

@@ -35,6 +35,11 @@
 #define PLAYER_MAX_HP        100
 #define PLAYER_RESPAWN_LOCK  3.0f
 
+/* Costanti per i power ups */
+#define POOL_PERKS_CAPACITY      16
+#define PLAYER_MAX_LIVES         5
+#define PERK_WEAPON_DURATION     8.0f
+
 /* ============================================================================
  * TIPI DI DATO (enum e typedef struct)
  * ============================================================================ */
@@ -61,6 +66,7 @@ typedef struct {
     float invulnTimer;
     float disabledTimer; /* Controlli bloccati 3s dopo aver perso una vita */
     float propAnim;
+    float weaponBoostTimer; /* > 0: sparo triplo potenziato attivo */
 } Player;
 
 typedef struct {
@@ -123,12 +129,13 @@ typedef struct {
     GameAudio audio;
     GameAssets assets;
 
-    aiv_vector_t bullets;    /* Bullet */
-    aiv_vector_t enemies;    /* Enemy */
-    aiv_vector_t particles;  /* Particle */
-    aiv_vector_t explosions; /* ExplosionAnim */
-    aiv_vector_t islands;    /* Island */
-    aiv_vector_t clouds;     /* Cloud */
+    aiv_vector_t bullets;       /* Bullet */
+    aiv_vector_t enemies;       /* Enemy */
+    aiv_vector_t particles;     /* Particle */
+    aiv_vector_t explosions;    /* ExplosionAnim */
+    aiv_vector_t islands;       /* Island */
+    aiv_vector_t clouds;        /* Cloud */
+    aiv_vector_t perks;         /* Perk */
 
     int score;
     int highScore;
@@ -136,6 +143,21 @@ typedef struct {
     float spawnTimer;
     float seaScroll;
 } Game;
+
+/* Strutture per i power ups */
+typedef enum {
+    PERK_LIFE = 0,   /* +1 Vita */
+    PERK_HEAL,       /* +40 Energia */
+    PERK_WEAPON      /* Sparo triplo temporaneo (POW) */
+} PerkType;
+
+typedef struct {
+    Vector2 pos;
+    Vector2 vel;
+    Vector2 size;
+    PerkType type;
+    float animTimer;
+} Perk;
 
 /* ============================================================================
  * INTERFACCIA PUBBLICA DEL MODULO GAME

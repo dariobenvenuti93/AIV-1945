@@ -130,7 +130,11 @@ void InitGameAssets(GameAssets *assets) {
     assets->lifeIcon = AtlasRect(137.0f, 203.0f, 30.0f, 30.0f, sx, sy);
     assets->hudLogo  = AtlasRect(704.0f, 404.0f, 115.0f, 58.0f, sx, sy);
     assets->menuLogo = AtlasRect(103.0f, 576.0f, 278.0f, 140.0f, sx, sy);
-}
+
+    /* Icone Perk (griglia 32x32 con margine 1px contro il bleeding) */
+    assets->perks[0] = (Rectangle){ 203.0f, 236.0f, 30.0f, 30.0f }; /* LIFE (icona aereo/razzo) */
+    assets->perks[1] = (Rectangle){ 170.0f, 269.0f, 30.0f, 30.0f }; /* HEAL (icona stella) */
+    assets->perks[2] = (Rectangle){ 236.0f, 236.0f, 30.0f, 30.0f }; /* WEAPON (icona POW) */}
 
 void UnloadGameAssets(GameAssets *assets) {
     if (!assets || !assets->loaded || !IsWindowReady()) {
