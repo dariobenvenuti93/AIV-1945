@@ -28,10 +28,36 @@ static void InitClouds(aiv_vector_t *clouds, int count) {
     }
 }
 
+static void InitIslands(aiv_vector_t *islands, int count) {
+    aiv_vector_clear(islands);
+    for (int i = 0; i < count; i++) {
+        Island isl = {
+            .pos = (Vector2){
+                (float)GetRandomValue(48, SCREEN_WIDTH - 48),
+                (float)GetRandomValue(-60, PLAYFIELD_HEIGHT)
+            },
+            .speed = 60.0f,
+            .spriteIndex = GetRandomValue(0, ISLAND_SPRITE_COUNT - 1)
+        };
+        aiv_vector_add(islands, &isl);
+    }
+}
+
 static void UpdateBackground(Game *g, float dt) {
     g->seaScroll += 80.0f * dt;
     if (g->seaScroll >= 48.0f) {
         g->seaScroll -= 48.0f;
+    }
+
+    /* Isole randomizzate a scorrimento verticale (slide p. 14) */
+    for (size_t i = 0; i < g->islands.count; i++) {
+        Island *isl = (Island *)aiv_vector_at(&g->islands, i);
+        isl->pos.y += isl->speed * dt;
+        if (isl->pos.y > PLAYFIELD_HEIGHT + 48.0f) {
+            isl->pos.y = (float)GetRandomValue(-180, -48);
+            isl->pos.x = (float)GetRandomValue(48, SCREEN_WIDTH - 48);
+            isl->spriteIndex = GetRandomValue(0, ISLAND_SPRITE_COUNT - 1);
+        }
     }
 
     for (size_t i = 0; i < g->clouds.count; i++) {
@@ -45,65 +71,92 @@ static void UpdateBackground(Game *g, float dt) {
 }
 
 static void DrawBackground(const Game *g) {
-    ClearBackground((Color){ 12, 74, 158, 255 });
+    ClearBackground((Color){ 10, 78, 168, 255 });
 
-    for (int y = -48; y < PLAYFIELD_HEIGHT + 48; y += 48) {
-        float drawY = (float)y + g->seaScroll;
-        DrawLineEx((Vector2){ 0.0f, drawY }, (Vector2){ SCREEN_WIDTH, drawY }, 1.5f, Fade(SKYBLUE, 0.14f));
+    /* Mare a scorrimento verticale con tile dall'atlas */
+    if (g->assets.loaded) {
+        const int tileSize = 32;
+        int offsetY = (int)g->seaScroll;
+        for (int y = -tileSize; y < PLAYFIELD_HEIGHT + tileSize; y += tileSize) {
+            for (int x = 0; x < SCREEN_WIDTH; x += tileSize) {
+                Rectangle dst = { (float)x, (float)(y + offsetY), (float)tileSize, (float)tileSize };
+                DrawTexturePro(g->assets.atlas, g->assets.seaTile, dst, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+            }
+        }
+
+        /* Isole randomizzate sopra il mare */
+        for (size_t i = 0; i < g->islands.count; i++) {
+            const Island *isl = (const Island *)aiv_vector_at(&g->islands, i);
+            Rectangle src = g->assets.islands[isl->spriteIndex % ISLAND_SPRITE_COUNT];
+            Rectangle dst = { isl->pos.x, isl->pos.y, 64.0f, 64.0f };
+            DrawTexturePro(g->assets.atlas, src, dst, (Vector2){ 32.0f, 32.0f }, 0.0f, WHITE);
+        }
+    } else {
+        for (int y = -32; y < PLAYFIELD_HEIGHT + 32; y += 32) {
+            float drawY = (float)y + g->seaScroll;
+            DrawLineEx((Vector2){ 0.0f, drawY }, (Vector2){ SCREEN_WIDTH, drawY }, 1.5f, Fade(SKYBLUE, 0.14f));
+        }
     }
 
+    /* Leggere nuvole semitrasparenti in parallasse */
     for (size_t i = 0; i < g->clouds.count; i++) {
         const Cloud *c = (const Cloud *)aiv_vector_at(&g->clouds, i);
         Color col = Fade(WHITE, c->alpha);
         DrawCircleV(c->pos, c->scale, col);
         DrawCircleV((Vector2){ c->pos.x - c->scale * 0.6f, c->pos.y + 6.0f }, c->scale * 0.7f, col);
-        DrawCircleV((Vector2){ c->pos.x + c->scale * 0.6f, c->pos.y + 4.0f }, c->scale * 0.75f, col);
+        DrawCircleV((Vector2){ c->pos.x + c->scale * 0.6f, c->pos.y + 5.0f }, c->scale * 0.75f, col);
     }
 }
 
-static void DrawLifeIcon(int cx, int cy) {
-    DrawRectangle(cx - 10, cy - 2, 20, 4, (Color){ 215, 165, 65, 255 });
-    DrawRectangle(cx - 3,  cy - 8, 6, 14, (Color){ 235, 185, 80, 255 });
-    DrawRectangle(cx - 6,  cy + 4, 12, 3, (Color){ 170, 120, 40, 255 });
-}
-
-/* Pannello HUD inferiore ispirato allo screenshot delle slide (p. 11 & p. 13) */
+/* Pannello HUD inferiore */
 static void DrawHUD(const Game *g) {
     int hudY = PLAYFIELD_HEIGHT;
 
-    DrawRectangle(0, hudY, SCREEN_WIDTH, HUD_HEIGHT, (Color){ 58, 58, 56, 255 });
-    DrawLine(0, hudY, SCREEN_WIDTH, hudY, LIGHTGRAY);
+    /* Pannello inferiore stile 1945 */
+    DrawRectangle(0, hudY, SCREEN_WIDTH, HUD_HEIGHT, (Color){ 58, 58, 62, 255 });
+    DrawLine(0, hudY, SCREEN_WIDTH, hudY, (Color){ 120, 120, 128, 255 });
 
-    /* 1. Sinistra: icone Vite + barra Energia */
+    /* Icone vite (in alto a sinistra nel pannello) */
     for (int i = 0; i < g->player.lives; i++) {
-        DrawLifeIcon(32 + i * 28, hudY + 18);
+        int ix = 28 + i * 30;
+        int iy = hudY + 18;
+        if (g->assets.loaded) {
+            Rectangle dst = { (float)ix, (float)iy, 26.0f, 26.0f };
+            DrawTexturePro(g->assets.atlas, g->assets.lifeIcon, dst, (Vector2){ 13.0f, 13.0f }, 0.0f, WHITE);
+        } else {
+            DrawRectangle(ix - 10, iy - 2, 20, 4, (Color){ 215, 165, 65, 255 });
+            DrawRectangle(ix - 3,  iy - 8,  6, 16, (Color){ 235, 185, 80, 255 });
+        }
     }
 
-    float hpRatio = (float)g->player.hp / (float)g->player.maxHp;
+    /* Barra energia (sotto le vite) */
+    float hpRatio = (g->player.maxHp > 0) ? ((float)g->player.hp / (float)g->player.maxHp) : 0.0f;
     if (hpRatio < 0.0f) hpRatio = 0.0f;
-    Color barColor = (hpRatio > 0.4f) ? (Color){ 46, 195, 76, 255 } : ((hpRatio > 0.2f) ? ORANGE : RED);
-    DrawRectangle(16, hudY + 38, 134, 16, BLACK);
-    DrawRectangleLines(16, hudY + 38, 134, 16, GRAY);
-    DrawRectangle(18, hudY + 40, (int)(130.0f * hpRatio), 12, barColor);
+    Color barColor = (hpRatio > 0.4f) ? GREEN : ((hpRatio > 0.2f) ? ORANGE : RED);
+    DrawRectangle(16, hudY + 38, 128, 14, BLACK);
+    DrawRectangleLines(16, hudY + 38, 128, 14, LIGHTGRAY);
+    DrawRectangle(18, hudY + 40, (int)(124.0f * hpRatio), 10, barColor);
 
-    /* 2. Centro: SCORE e WAVE */
-    DrawText("SCORE:", 215, hudY + 8, 18, GOLD);
-    char scoreBuf[32];
-    snprintf(scoreBuf, sizeof(scoreBuf), "%d", g->score);
-    DrawText(scoreBuf, 215, hudY + 32, 22, YELLOW);
+    /* Score al centro */
+    char buf[64];
+    DrawText("SCORE:", 210, hudY + 8, 18, GOLD);
+    snprintf(buf, sizeof(buf), "%d", g->score);
+    DrawText(buf, 224, hudY + 32, 22, YELLOW);
 
-    char waveBuf[32];
-    snprintf(waveBuf, sizeof(waveBuf), "WAVE %d", g->wave);
-    DrawText(waveBuf, 345, hudY + 10, 16, SKYBLUE);
+    /* Wave & stato Audio */
+    snprintf(buf, sizeof(buf), "WAVE %d", g->wave);
+    DrawText(buf, 345, hudY + 12, 16, SKYBLUE);
+    DrawText(g->audio.muted ? "M: AUDIO OFF" : "M: AUDIO ON", 345, hudY + 36, 14, LIGHTGRAY);
 
-    char highBuf[32];
-    snprintf(highBuf, sizeof(highBuf), "HI %d", g->highScore);
-    DrawText(highBuf, 345, hudY + 34, 16, LIGHTGRAY);
-
-    /* 3. Destra: badge 1945 (placeholder pronto per lo sprite della barra) */
-    DrawRectangle(SCREEN_WIDTH - 134, hudY + 8, 120, 52, (Color){ 28, 102, 190, 255 });
-    DrawRectangleLines(SCREEN_WIDTH - 134, hudY + 8, 120, 52, LIGHTGRAY);
-    DrawText("1945", SCREEN_WIDTH - 104, hudY + 20, 26, GOLD);
+    /* Logo 1945 a destra */
+    if (g->assets.loaded) {
+        Rectangle dst = { (float)(SCREEN_WIDTH - 130), (float)(hudY + 6), 116.0f, 52.0f };
+        DrawTexturePro(g->assets.atlas, g->assets.hudLogo, dst, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+    } else {
+        DrawRectangle(SCREEN_WIDTH - 132, hudY + 8, 118, 48, (Color){ 24, 96, 178, 255 });
+        DrawRectangleLines(SCREEN_WIDTH - 132, hudY + 8, 118, 48, LIGHTGRAY);
+        DrawText("1945", SCREEN_WIDTH - 104, hudY + 20, 24, GOLD);
+    }
 }
 
 /* ============================================================================
@@ -119,14 +172,19 @@ void InitGame(Game *g) {
     aiv_vector_init(&g->bullets, sizeof(Bullet));
     aiv_vector_init(&g->enemies, sizeof(Enemy));
     aiv_vector_init(&g->particles, sizeof(Particle));
+    aiv_vector_init(&g->explosions, sizeof(ExplosionAnim));
+    aiv_vector_init(&g->islands, sizeof(Island));
     aiv_vector_init(&g->clouds, sizeof(Cloud));
 
     /* Pre-allocazione (pooling): zero malloc/realloc durante il gameplay normale */
     aiv_vector_reserve(&g->bullets, POOL_BULLETS_CAPACITY);
     aiv_vector_reserve(&g->enemies, POOL_ENEMIES_CAPACITY);
     aiv_vector_reserve(&g->particles, POOL_PARTICLES_CAPACITY);
+    aiv_vector_reserve(&g->explosions, POOL_EXPLOSIONS_CAPACITY);
+    aiv_vector_reserve(&g->islands, INITIAL_ISLANDS);
     aiv_vector_reserve(&g->clouds, INITIAL_CLOUDS);
 
+    InitIslands(&g->islands, INITIAL_ISLANDS);
     InitClouds(&g->clouds, INITIAL_CLOUDS);
 }
 
@@ -134,6 +192,7 @@ void ResetGame(Game *g) {
     aiv_vector_clear(&g->bullets);
     aiv_vector_clear(&g->enemies);
     aiv_vector_clear(&g->particles);
+    aiv_vector_clear(&g->explosions);
 
     g->player = (Player){
         .pos = (Vector2){ SCREEN_WIDTH * 0.5f, PLAYFIELD_HEIGHT - 56.0f },
@@ -162,6 +221,7 @@ void UpdateGame(Game *g, float dt) {
 
     UpdateBackground(g, dt);
     UpdateParticles(&g->particles, dt);
+    UpdateExplosions(&g->explosions, dt);
 
     switch (g->state) {
         case STATE_MENU:
@@ -199,49 +259,57 @@ void UpdateGame(Game *g, float dt) {
 }
 
 void DrawGame(const Game *g) {
-    BeginDrawing();
 
+    BeginDrawing();
     DrawBackground(g);
 
     if (g->state == STATE_PLAYING || g->state == STATE_GAMEOVER) {
         for (size_t i = 0; i < g->enemies.count; i++) {
-            const Enemy *e = (const Enemy *)aiv_vector_at(&g->enemies, i);
-            DrawEnemy(e);
+            DrawEnemy((const Enemy *)aiv_vector_at(&g->enemies, i), &g->assets);
         }
         if (g->state == STATE_PLAYING) {
-            DrawPlayer(&g->player);
+            DrawPlayer(&g->player, &g->assets);
         }
-        DrawBullets(&g->bullets);
+        DrawBullets(&g->bullets, &g->assets);
         DrawParticles(&g->particles);
+        DrawExplosions(&g->explosions, &g->assets);
         DrawHUD(g);
     }
 
     if (g->state == STATE_MENU) {
-        const char *title = "1945";
-        DrawText(title, (SCREEN_WIDTH - MeasureText(title, 72)) / 2, 110, 72, GOLD);
+        DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Fade(BLACK, 0.35f));
 
-        const char *playTxt = (g->menuSelection == 0) ? "> PLAY <" : "PLAY";
-        const char *exitTxt = (g->menuSelection == 1) ? "> EXIT <" : "EXIT";
+        if (g->assets.loaded) {
+            Rectangle dst = { (SCREEN_WIDTH - 278.0f) * 0.5f, 52.0f, 278.0f, 140.0f };
+            DrawTexturePro(g->assets.atlas, g->assets.menuLogo, dst, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+            DrawRectangleLinesEx(dst, 2.0f, GOLD);
+        } else {
+            const char *title = "1945";
+            DrawText(title, (SCREEN_WIDTH - MeasureText(title, 64)) / 2, 100, 64, GOLD);
+        }
 
-        DrawText(playTxt, (SCREEN_WIDTH - MeasureText(playTxt, 28)) / 2, 230, 28,
+        const char *optPlay = (g->menuSelection == 0) ? "> PLAY <" : "PLAY";
+        const char *optExit = (g->menuSelection == 1) ? "> EXIT <" : "EXIT";
+
+        DrawText(optPlay, (SCREEN_WIDTH - MeasureText(optPlay, 28)) / 2, 250, 28,
                  (g->menuSelection == 0) ? YELLOW : WHITE);
-        DrawText(exitTxt, (SCREEN_WIDTH - MeasureText(exitTxt, 28)) / 2, 276, 28,
+        DrawText(optExit, (SCREEN_WIDTH - MeasureText(optExit, 28)) / 2, 295, 28,
                  (g->menuSelection == 1) ? YELLOW : WHITE);
 
-        const char *ctrl = "WASD / FRECCE: Muovi   |   SPAZIO: Spara   |   M: Muta";
-        DrawText(ctrl, (SCREEN_WIDTH - MeasureText(ctrl, 16)) / 2, 360, 16, LIGHTGRAY);
+        const char *hint = "WASD/FRECCE: MUOVI  |  SPAZIO: SPARA  |  M: MUTE";
+        DrawText(hint, (SCREEN_WIDTH - MeasureText(hint, 14)) / 2, 425, 14, LIGHTGRAY);
     } else if (g->state == STATE_GAMEOVER) {
         DrawRectangle(0, 0, SCREEN_WIDTH, PLAYFIELD_HEIGHT, Fade(BLACK, 0.55f));
 
         const char *over = "GAME OVER";
-        DrawText(over, (SCREEN_WIDTH - MeasureText(over, 50)) / 2, 130, 50, RED);
+        DrawText(over, (SCREEN_WIDTH - MeasureText(over, 50)) / 2, 140, 50, RED);
 
-        char finalScore[64];
-        snprintf(finalScore, sizeof(finalScore), "SCORE: %d   |   HIGH: %d", g->score, g->highScore);
-        DrawText(finalScore, (SCREEN_WIDTH - MeasureText(finalScore, 22)) / 2, 205, 22, WHITE);
+        char scoreBuf[64];
+        snprintf(scoreBuf, sizeof(scoreBuf), "SCORE: %d   HIGH: %d", g->score, g->highScore);
+        DrawText(scoreBuf, (SCREEN_WIDTH - MeasureText(scoreBuf, 20)) / 2, 215, 20, WHITE);
 
-        const char *retry = "INVIO / R: Rigioca   |   M: Menu";
-        DrawText(retry, (SCREEN_WIDTH - MeasureText(retry, 18)) / 2, 260, 18, GOLD);
+        const char *retry = "PREMI INVIO O R PER RIGIOCARE";
+        DrawText(retry, (SCREEN_WIDTH - MeasureText(retry, 18)) / 2, 270, 18, GOLD);
     }
 
     EndDrawing();
@@ -251,5 +319,7 @@ void DestroyGame(Game *g) {
     aiv_vector_destroy(&g->bullets);
     aiv_vector_destroy(&g->enemies);
     aiv_vector_destroy(&g->particles);
+    aiv_vector_destroy(&g->explosions);
+    aiv_vector_destroy(&g->islands);
     aiv_vector_destroy(&g->clouds);
 }

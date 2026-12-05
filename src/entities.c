@@ -20,6 +20,16 @@ Rectangle GetEntityRect(Vector2 pos, Vector2 size) {
     };
 }
 
+static void DrawAtlasCenteredRot(const GameAssets *assets, Rectangle src, Vector2 pos, Vector2 drawSize, float rotation) {
+    Rectangle dst = { pos.x, pos.y, drawSize.x, drawSize.y };
+    Vector2 origin = { drawSize.x * 0.5f, drawSize.y * 0.5f };
+    DrawTexturePro(assets->atlas, src, dst, origin, rotation, WHITE);
+}
+
+static void DrawAtlasCentered(const GameAssets *assets, Rectangle src, Vector2 pos, Vector2 drawSize) {
+    DrawAtlasCenteredRot(assets, src, pos, drawSize, 0.0f);
+}
+
 /* ============================================================================
  * FUNZIONI DI SPAWN
  * ============================================================================ */
@@ -51,6 +61,18 @@ void SpawnExplosion(aiv_vector_t *particles, Vector2 pos, Color baseColor, int a
         };
         aiv_vector_add(particles, &pt);
     }
+}
+
+void SpawnExplosionAnim(aiv_vector_t *explosions, Vector2 pos, bool isBig) {
+    ExplosionAnim ex = {
+        .pos = pos,
+        .timer = 0.0f,
+        .frameDuration = isBig ? 0.065f : 0.055f,
+        .frame = 0,
+        .maxFrames = isBig ? EXPLOSION_BIG_FRAMES : EXPLOSION_SMALL_FRAMES,
+        .isBig = isBig
+    };
+    aiv_vector_add(explosions, &ex);
 }
 
 void SpawnEnemy(Game *g) {
@@ -131,6 +153,7 @@ void DamagePlayer(Game *g, int amount) {
 
     /* Energia esaurita: il giocatore perde una vita */
     SpawnExplosion(&g->particles, p->pos, RED, 36);
+    SpawnExplosionAnim(&g->explosions, p->pos, true);
     p->lives--;
 
     if (p->lives > 0) {
@@ -224,7 +247,6 @@ void UpdateEnemies(Game *g, float dt) {
             e->pos.x = e->baseX + sinf(e->age * 3.5f) * 65.0f;
         } else {
             e->pos.x += e->vel.x * dt;
-            /* Rimbalzo dolce ai bordi laterali per i nemici diagonali */
             if (e->type == ENEMY_DIAGONAL &&
                 (e->pos.x < 24.0f || e->pos.x > SCREEN_WIDTH - 24.0f)) {
                 e->vel.x = -e->vel.x;
@@ -265,9 +287,11 @@ void UpdateEnemies(Game *g, float dt) {
             playerRect = GetEntityRect(g->player.pos, g->player.size);
 
             if (e->hp <= 0) {
+                bool isBig = (e->type == ENEMY_BOMBER);
                 Vector2 deathPos = e->pos;
                 aiv_vector_remove_swap(&g->enemies, i);
                 SpawnExplosion(&g->particles, deathPos, RED, 20);
+                SpawnExplosionAnim(&g->explosions, deathPos, isBig);
                 continue;
             }
         }
@@ -365,6 +389,7 @@ void UpdateBullets(Game *g, float dt) {
                         }
                         g->wave = 1 + (g->score / 1000);
                         SpawnExplosion(&g->particles, deathPos, ORANGE, 20);
+                        SpawnExplosionAnim(&g->explosions, deathPos, deathType == ENEMY_BOMBER);
                         PlayEnemyExplosionSound(&g->audio);
                     }
                     break;
@@ -408,92 +433,98 @@ void UpdateParticles(aiv_vector_t *particles, float dt) {
     }
 }
 
+void UpdateExplosions(aiv_vector_t *explosions, float dt) {
+    size_t i = 0;
+    while (i < explosions->count) {
+        ExplosionAnim *ex = (ExplosionAnim *)aiv_vector_at(explosions, i);
+        ex->timer += dt;
+        if (ex->timer >= ex->frameDuration) {
+            ex->timer -= ex->frameDuration;
+            ex->frame++;
+            if (ex->frame >= ex->maxFrames) {
+                aiv_vector_remove_swap(explosions, i);
+                continue;
+            }
+        }
+        i++;
+    }
+}
+
 /* ============================================================================
- * RENDERING PROCEDURALE (pronto per essere sostituito con 1945-assets.zip)
+ * RENDERING CON SPRITE ATLAS (con fallback procedurale se atlas non caricato)
  * ============================================================================ */
 
-void DrawPlayer(const Player *p) {
-    /* Effetto blink durante invulnerabilità o blocco controlli di 3s */
+void DrawPlayer(const Player *p, const GameAssets *assets) {
+    /* Effetto blink durante invulnerabilita' o blocco controlli di 3s */
     float blinkTimer = (p->disabledTimer > 0.0f) ? p->disabledTimer : p->invulnTimer;
     if (blinkTimer > 0.0f && ((int)(blinkTimer * 14.0f) % 2 == 0)) {
         return;
     }
 
+    if (assets && assets->loaded) {
+        int frame = ((int)p->propAnim) % PLAYER_ANIM_FRAMES;
+        DrawAtlasCentered(assets, assets->playerFrames[frame], p->pos, (Vector2){ 56.0f, 56.0f });
+        return;
+    }
+
+    /* Fallback procedurale */
     float x = p->pos.x;
     float y = p->pos.y;
-
-    DrawRectangle((int)x - 16, (int)y + 16, 32, 8,  Fade(BLACK, 0.25f));
     DrawRectangle((int)x - 22, (int)y - 4,  44, 9,  (Color){ 215, 165, 65, 255 });
-    DrawRectangle((int)x - 22, (int)y + 1,  44, 4,  (Color){ 170, 120, 40, 255 });
-
     DrawRectangle((int)x - 12, (int)y - 14, 5, 28,  (Color){ 195, 145, 50, 255 });
     DrawRectangle((int)x + 7,  (int)y - 14, 5, 28,  (Color){ 195, 145, 50, 255 });
-    DrawRectangle((int)x - 13, (int)y + 11, 26, 4,  (Color){ 165, 115, 35, 255 });
-
-    DrawRectangle((int)x - 5, (int)y - 18, 10, 22,  (Color){ 235, 185, 80, 255 });
-    DrawRectangle((int)x - 3, (int)y - 10, 6, 9,    (Color){ 80, 195, 255, 255 });
-
-    float propW = 4.0f + fabsf(sinf(p->propAnim)) * 5.0f;
-    DrawLineEx((Vector2){ x - 10.0f - propW, y - 16.0f }, (Vector2){ x - 10.0f + propW, y - 16.0f }, 2.0f, LIGHTGRAY);
-    DrawLineEx((Vector2){ x + 10.0f - propW, y - 16.0f }, (Vector2){ x + 10.0f + propW, y - 16.0f }, 2.0f, LIGHTGRAY);
+    DrawRectangle((int)x - 5,  (int)y - 18, 10, 22, (Color){ 235, 185, 80, 255 });
 }
 
-void DrawEnemy(const Enemy *e) {
-    float x = e->pos.x;
-    float y = e->pos.y;
+void DrawEnemy(const Enemy *e, const GameAssets *assets) {
+    if (assets && assets->loaded) {
+        switch (e->type) {
+            case ENEMY_FIGHTER:
+                DrawAtlasCenteredRot(assets, assets->enemyFighter, e->pos, (Vector2){ 34.0f, 34.0f }, 180.0f);
+                break;
 
-    switch (e->type) {
-        case ENEMY_FIGHTER:
-            DrawRectangle((int)x - 16, (int)y - 4,  32, 8,  (Color){ 215, 215, 220, 255 });
-            DrawRectangle((int)x - 4,  (int)y - 14, 8,  26, (Color){ 180, 45, 45, 255 });
-            DrawCircle((int)x - 9, (int)y, 3.0f, RED);
-            DrawCircle((int)x + 9, (int)y, 3.0f, RED);
-            break;
+            case ENEMY_DIAGONAL:
+                DrawAtlasCenteredRot(assets, assets->enemyDiagonal, e->pos, (Vector2){ 34.0f, 34.0f }, 180.0f);
+                break;
 
-        case ENEMY_DIAGONAL:
-            DrawRectangle((int)x - 16, (int)y - 4,  32, 8,  (Color){ 210, 130, 50, 255 });
-            DrawRectangle((int)x - 4,  (int)y - 14, 8,  26, (Color){ 165, 85, 30, 255 });
-            DrawCircle((int)x, (int)y + 2, 3.5f, YELLOW);
-            break;
+            case ENEMY_ZIGZAG:
+                DrawAtlasCenteredRot(assets, assets->enemyZigzag, e->pos, (Vector2){ 36.0f, 36.0f }, 180.0f);
+                break;
 
-        case ENEMY_ZIGZAG:
-            DrawTriangle(
-                (Vector2){ x, y + 16.0f },
-                (Vector2){ x + 18.0f, y - 12.0f },
-                (Vector2){ x - 18.0f, y - 12.0f },
-                (Color){ 75, 165, 85, 255 }
-            );
-            DrawCircle((int)x, (int)y - 2, 3.5f, (Color){ 220, 255, 180, 255 });
-            break;
+            case ENEMY_BOMBER: {
+                int frame = ((int)(e->age * 16.0f)) % BOMBER_ANIM_FRAMES;
+                DrawAtlasCenteredRot(assets, assets->enemyBomberFrames[frame], e->pos, (Vector2){ 62.0f, 62.0f }, 180.0f);
 
-        case ENEMY_BOMBER: {
-            DrawRectangle((int)x - 28, (int)y - 8,  56, 14, (Color){ 95, 105, 90, 255 });
-            DrawRectangle((int)x - 7,  (int)y - 22, 14, 42, (Color){ 75, 85, 70, 255 });
-            DrawRectangle((int)x - 16, (int)y - 22, 32, 5,  (Color){ 65, 75, 60, 255 });
-            DrawCircle((int)x, (int)y + 5, 4.5f, SKYBLUE);
+                float ratio = (float)e->hp / (float)e->maxHp;
+                DrawRectangle((int)e->pos.x - 24, (int)e->pos.y - 34, 48, 4, DARKGRAY);
+                DrawRectangle((int)e->pos.x - 24, (int)e->pos.y - 34, (int)(48.0f * ratio), 4, RED);
+                break;
+            }
 
-            float ratio = (float)e->hp / (float)e->maxHp;
-            DrawRectangle((int)x - 24, (int)y - 30, 48, 4, DARKGRAY);
-            DrawRectangle((int)x - 24, (int)y - 30, (int)(48.0f * ratio), 4, RED);
-            break;
+            default:
+                break;
         }
-
-        default:
-            break;
+        return;
     }
+
+    /* Fallback procedurale */
+    Rectangle r = GetEntityRect(e->pos, e->size);
+    DrawRectangleRec(r, RED);
 }
 
-void DrawBullets(const aiv_vector_t *bullets) {
+void DrawBullets(const aiv_vector_t *bullets, const GameAssets *assets) {
     for (size_t i = 0; i < bullets->count; i++) {
         const Bullet *b = (const Bullet *)aiv_vector_at(bullets, i);
-        Rectangle r = GetEntityRect(b->pos, b->size);
 
-        if (b->fromPlayer) {
-            DrawRectangleRec(r, YELLOW);
-            DrawCircleV(b->pos, 2.0f, WHITE);
+        if (assets && assets->loaded) {
+            if (b->fromPlayer) {
+                DrawAtlasCentered(assets, assets->bulletPlayer, b->pos, (Vector2){ 18.0f, 18.0f });
+            } else {
+                DrawAtlasCentered(assets, assets->bulletEnemy, b->pos, (Vector2){ 16.0f, 16.0f });
+            }
         } else {
-            DrawRectangleRec(r, RED);
-            DrawCircleV(b->pos, 2.5f, ORANGE);
+            Rectangle r = GetEntityRect(b->pos, b->size);
+            DrawRectangleRec(r, b->fromPlayer ? YELLOW : RED);
         }
     }
 }
@@ -503,5 +534,22 @@ void DrawParticles(const aiv_vector_t *particles) {
         const Particle *pt = (const Particle *)aiv_vector_at(particles, i);
         float alpha = pt->life / pt->maxLife;
         DrawCircleV(pt->pos, pt->size * alpha, Fade(pt->color, alpha));
+    }
+}
+
+void DrawExplosions(const aiv_vector_t *explosions, const GameAssets *assets) {
+    if (!assets || !assets->loaded) {
+        return;
+    }
+
+    for (size_t i = 0; i < explosions->count; i++) {
+        const ExplosionAnim *ex = (const ExplosionAnim *)aiv_vector_at(explosions, i);
+        if (ex->isBig) {
+            int f = (ex->frame < EXPLOSION_BIG_FRAMES) ? ex->frame : (EXPLOSION_BIG_FRAMES - 1);
+            DrawAtlasCentered(assets, assets->explosionBig[f], ex->pos, (Vector2){ 64.0f, 64.0f });
+        } else {
+            int f = (ex->frame < EXPLOSION_SMALL_FRAMES) ? ex->frame : (EXPLOSION_SMALL_FRAMES - 1);
+            DrawAtlasCentered(assets, assets->explosionSmall[f], ex->pos, (Vector2){ 34.0f, 34.0f });
+        }
     }
 }

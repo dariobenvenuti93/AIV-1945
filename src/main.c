@@ -3,7 +3,6 @@
  * src/main.c - Entry point minimale per 1945 Arcade Clone (C99 + raylib)
  * ============================================================================
  */
-#include "audio.h"
 #include "raylib.h"
 #include "game.h"
 
@@ -14,6 +13,7 @@ int main(void) {
 
     Game game;
     InitGame(&game);
+    InitGameAssets(&game.assets);
     InitGameAudio(&game.audio);
 
     while (!WindowShouldClose() && !game.shouldQuit) {
@@ -28,6 +28,7 @@ int main(void) {
 
     /* Chiusura in ordine inverso all'inizializzazione: zero memory leak */
     UnloadGameAudio(&game.audio);
+    UnloadGameAssets(&game.assets);
     DestroyGame(&game);
     CloseAudioDevice();
     CloseWindow();

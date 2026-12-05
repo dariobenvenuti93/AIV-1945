@@ -14,6 +14,7 @@ Rectangle GetEntityRect(Vector2 pos, Vector2 size);
 /* Funzioni di spawn (inserimento dinamico in aiv_vector_t) */
 void SpawnBullet(aiv_vector_t *bullets, Vector2 pos, Vector2 vel, Vector2 size, bool fromPlayer);
 void SpawnExplosion(aiv_vector_t *particles, Vector2 pos, Color baseColor, int amount);
+void SpawnExplosionAnim(aiv_vector_t *explosions, Vector2 pos, bool isBig);
 void SpawnEnemy(Game *g);
 
 /* Danno al giocatore (gestisce energia, perdita vita, blocco 3s e Game Over) */
@@ -24,11 +25,13 @@ void UpdatePlayer(Game *g, float dt);
 void UpdateEnemies(Game *g, float dt);
 void UpdateBullets(Game *g, float dt);
 void UpdateParticles(aiv_vector_t *particles, float dt);
+void UpdateExplosions(aiv_vector_t *explosions, float dt);
 
-/* Rendering (const pointers = sola lettura) */
-void DrawPlayer(const Player *p);
-void DrawEnemy(const Enemy *e);
-void DrawBullets(const aiv_vector_t *bullets);
+/* Rendering con Sprite Atlas (e fallback procedurale se assets->loaded == false) */
+void DrawPlayer(const Player *p, const GameAssets *assets);
+void DrawEnemy(const Enemy *e, const GameAssets *assets);
+void DrawBullets(const aiv_vector_t *bullets, const GameAssets *assets);
 void DrawParticles(const aiv_vector_t *particles);
+void DrawExplosions(const aiv_vector_t *explosions, const GameAssets *assets);
 
 #endif /* ENTITIES_H */

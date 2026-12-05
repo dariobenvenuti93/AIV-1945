@@ -51,6 +51,7 @@ add_library(game1945_core STATIC
         src/game.c
         src/entities.c
         src/audio.c
+        src/assets.c
 )
 target_include_directories(game1945_core PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include

@@ -9,6 +9,7 @@
 #include "raylib.h"
 #include "aiv_vector.h"
 #include "audio.h"
+#include "assets.h"
 #include <stdbool.h>
 
 /* ============================================================================
@@ -20,11 +21,13 @@
 #define PLAYFIELD_HEIGHT     (SCREEN_HEIGHT - HUD_HEIGHT)
 
 #define INITIAL_CLOUDS       10
+#define INITIAL_ISLANDS      4
 
 /* Capacità pre-allocate per il pooling di proiettili, nemici e particelle */
-#define POOL_BULLETS_CAPACITY    128
-#define POOL_ENEMIES_CAPACITY     64
-#define POOL_PARTICLES_CAPACITY  256
+#define POOL_BULLETS_CAPACITY       128
+#define POOL_ENEMIES_CAPACITY       64
+#define POOL_PARTICLES_CAPACITY     256
+#define POOL_EXPLOSIONS_CAPACITY    32
 
 #define PLAYER_SPEED         260.0f
 #define PLAYER_FIRE_RATE     0.16f
@@ -90,6 +93,21 @@ typedef struct {
 
 typedef struct {
     Vector2 pos;
+    float timer;
+    float frameDuration;
+    int frame;
+    int maxFrames;
+    bool isBig;
+} ExplosionAnim;
+
+typedef struct {
+    Vector2 pos;
+    float speed;
+    int spriteIndex;
+} Island;
+
+typedef struct {
+    Vector2 pos;
     float speed;
     float scale;
     float alpha;
@@ -103,11 +121,14 @@ typedef struct {
 
     Player player;
     GameAudio audio;
+    GameAssets assets;
 
-    aiv_vector_t bullets;   /* elementi di tipo Bullet */
-    aiv_vector_t enemies;   /* elementi di tipo Enemy */
-    aiv_vector_t particles; /* elementi di tipo Particle */
-    aiv_vector_t clouds;    /* elementi di tipo Cloud */
+    aiv_vector_t bullets;    /* Bullet */
+    aiv_vector_t enemies;    /* Enemy */
+    aiv_vector_t particles;  /* Particle */
+    aiv_vector_t explosions; /* ExplosionAnim */
+    aiv_vector_t islands;    /* Island */
+    aiv_vector_t clouds;     /* Cloud */
 
     int score;
     int highScore;
