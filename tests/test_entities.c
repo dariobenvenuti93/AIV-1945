@@ -11,15 +11,18 @@
 
 static Game testGame;
 
+/* Setup eseguito prima di ogni test: garantisce isolamento completo dello stato */
 CLOVE_SUITE_SETUP() {
     InitGame(&testGame);
     ResetGame(&testGame);
 }
 
+/* Teardown eseguito dopo ogni test: libera tutte le collezioni allocate */
 CLOVE_SUITE_TEARDOWN() {
     DestroyGame(&testGame);
 }
 
+/* [Stato / Reset] Verifica che ResetGame imposti stato iniziale, vite, HP, punteggio e vettori vuoti */
 CLOVE_TEST(ResetGameInitializesPlayerLivesAndEmptyCollections) {
     CLOVE_INT_EQ(STATE_PLAYING, testGame.state);
     CLOVE_INT_EQ(PLAYER_START_LIVES, testGame.player.lives);
@@ -32,6 +35,7 @@ CLOVE_TEST(ResetGameInitializesPlayerLivesAndEmptyCollections) {
     CLOVE_SIZET_EQ(0, testGame.particles.count);
 }
 
+/* [Spawn / Collezioni] Verifica che SpawnBullet aggiunga un proiettile con proprietà corrette al vettore */
 CLOVE_TEST(SpawnBulletAppendsToVector) {
     SpawnBullet(&testGame.bullets,
                 (Vector2){ 100.0f, 200.0f },
@@ -46,6 +50,7 @@ CLOVE_TEST(SpawnBulletAppendsToVector) {
     CLOVE_FLOAT_EQ(200.0f, b->pos.y);
 }
 
+/* [Fisica / Culling] Verifica che un proiettile uscito dai bordi dello schermo venga rimosso */
 CLOVE_TEST(UpdateBulletsRemovesOutOfBoundsBullet) {
     SpawnBullet(&testGame.bullets,
                 (Vector2){ 100.0f, -15.0f },
@@ -58,6 +63,7 @@ CLOVE_TEST(UpdateBulletsRemovesOutOfBoundsBullet) {
     CLOVE_SIZET_EQ(0, testGame.bullets.count);
 }
 
+/* [Collisioni AABB] Verifica che un proiettile del player e uno nemico si distruggano a vicenda generando particelle */
 CLOVE_TEST(EnemyBulletAndPlayerBulletDestroyEachOther) {
     SpawnBullet(&testGame.bullets,
                 (Vector2){ 200.0f, 200.0f },
@@ -76,6 +82,7 @@ CLOVE_TEST(EnemyBulletAndPlayerBulletDestroyEachOther) {
     CLOVE_IS_TRUE(testGame.particles.count > 0);
 }
 
+/* [Collisioni / Combattimento] Verifica che un colpo del player abbatta il nemico, aggiorni score/highScore e spawni particelle */
 CLOVE_TEST(PlayerBulletDamagesAndDestroysEnemy) {
     Enemy e = {
         .pos = { 200.0f, 200.0f },
@@ -101,6 +108,7 @@ CLOVE_TEST(PlayerBulletDamagesAndDestroysEnemy) {
     CLOVE_IS_TRUE(testGame.particles.count > 0);
 }
 
+/* [Collisioni / Danno Player] Verifica che un proiettile nemico riduca gli HP del player e attivi l'invulnerabilità */
 CLOVE_TEST(EnemyBulletDamagesPlayerAndGrantsInvulnerability) {
     testGame.player.pos = (Vector2){ 300.0f, 300.0f };
     testGame.player.hp = 100;
@@ -120,6 +128,7 @@ CLOVE_TEST(EnemyBulletDamagesPlayerAndGrantsInvulnerability) {
     CLOVE_IS_TRUE(testGame.player.invulnTimer > 0.0f);
 }
 
+/* [Gameplay / Respawn] Verifica che la perdita di una vita ripristini gli HP e blocchi i controlli per 3 secondi */
 CLOVE_TEST(LosingALifeRespawnsPlayerAndDisablesControlsFor3Seconds) {
     testGame.player.lives = 3;
     testGame.player.hp = 15;
@@ -133,6 +142,7 @@ CLOVE_TEST(LosingALifeRespawnsPlayerAndDisablesControlsFor3Seconds) {
     CLOVE_FLOAT_EQ(PLAYER_RESPAWN_LOCK, testGame.player.invulnTimer);
 }
 
+/* [Macchina a Stati / Game Over] Verifica che perdere l'ultima vita porti lo stato di gioco a STATE_GAMEOVER */
 CLOVE_TEST(LosingLastLifeTriggersGameOver) {
     testGame.player.lives = 1;
     testGame.player.hp = 10;
@@ -144,6 +154,7 @@ CLOVE_TEST(LosingLastLifeTriggersGameOver) {
     CLOVE_INT_EQ(STATE_GAMEOVER, testGame.state);
 }
 
+/* [VFX / Ciclo di Vita] Verifica che le particelle scadute (life <= 0) vengano rimosse dal pool */
 CLOVE_TEST(UpdateParticlesRemovesExpiredParticle) {
     Particle pt = {
         .pos = { 50.0f, 50.0f },
@@ -160,6 +171,7 @@ CLOVE_TEST(UpdateParticlesRemovesExpiredParticle) {
     CLOVE_SIZET_EQ(0, testGame.particles.count);
 }
 
+/* [Memoria / Pooling] Verifica la pre-allocazione dei pool in InitGame e l'assenza di realloc durante gli spawn */
 CLOVE_TEST(InitGamePreallocatesPoolsAndReusesMemory) {
     CLOVE_SIZET_EQ(POOL_BULLETS_CAPACITY, testGame.bullets.capacity);
     CLOVE_SIZET_EQ(POOL_ENEMIES_CAPACITY, testGame.enemies.capacity);
@@ -181,11 +193,13 @@ CLOVE_TEST(InitGamePreallocatesPoolsAndReusesMemory) {
     CLOVE_SIZET_EQ(POOL_BULLETS_CAPACITY, testGame.bullets.capacity);
 }
 
+/* [Memoria / Pooling] Verifica che il pool dei perk sia pre-allocato con la capacità prevista e parta vuoto */
 CLOVE_TEST(PerksPoolReservedOnInit) {
     CLOVE_SIZET_EQ(POOL_PERKS_CAPACITY, testGame.perks.capacity);
     CLOVE_SIZET_EQ(0, testGame.perks.count);
 }
 
+/* [Gameplay / Perks] Verifica che la raccolta di PERK_LIFE, PERK_HEAL e PERK_WEAPON applichi i rispettivi bonus */
 CLOVE_TEST(PerkPickupAppliesEffects) {
     testGame.state = STATE_PLAYING;
     testGame.player.lives = 2;
@@ -206,6 +220,7 @@ CLOVE_TEST(PerkPickupAppliesEffects) {
     CLOVE_IS_TRUE(testGame.player.weaponBoostTimer > 0.0f);
 }
 
+/* [Boss / Spawn] Verifica che SpawnBoss attivi il boss in fase di ingresso con HP base e wave registrata */
 CLOVE_TEST(SpawnBossInitializesActiveStateAndHp) {
     testGame.wave = BOSS_SPAWN_EVERY_WAVES;
     SpawnBoss(&testGame);
@@ -217,6 +232,7 @@ CLOVE_TEST(SpawnBossInitializesActiveStateAndHp) {
     CLOVE_INT_EQ(BOSS_SPAWN_EVERY_WAVES, testGame.boss.lastBossWave);
 }
 
+/* [Boss / Combattimento] Verifica che abbattere il boss lo disattivi, assegni il punteggio bonus e droppi un perk vita */
 CLOVE_TEST(PlayerBulletDefeatsBossAndSpawnsLifePerk) {
     testGame.wave = BOSS_SPAWN_EVERY_WAVES;
     SpawnBoss(&testGame);

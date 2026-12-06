@@ -1,12 +1,12 @@
-# Checklist Progetto 1945 — Cosa Resta da Fare
+# Checklist Progetto 1945
 
-Elenco aggiornato delle attività ancora aperte rispetto alle slide ufficiali AIV (`prog3-lect-c-raylib+project-assign.pdf`).
+Elenco aggiornato delle attività ancora aperte rispetto alle specifiche.
 
 ---
 
 ## 1. Requisiti Obbligatori (Priorità Alta)
 
-### Grafica e Rendering (`1945-assets.zip` — Slide p. 14)
+### Grafica e Rendering (`1945-assets.zip`)
 - [x] Estrarre `1945-assets.zip` nella cartella `assets`
 - [x] Creare il modulo `include/assets.h` e `src/assets.c` per caricare e scaricare tutte le risorse
 - [x] Sostituire il disegno procedurale con gli **sprite reali**:
@@ -18,7 +18,7 @@ Elenco aggiornato delle attività ancora aperte rispetto alle slide ufficiali AI
   - [x] Elementi grafici della barra HUD inferiore (icone vite, badge `1945`)
 - [x] Aggiungere le **isole randomizzate** sullo sfondo a scorrimento verticale (usando `aiv_vector_t`)
 
-### Audio (Slide p. 17)
+### Audio 
 - [x] Inizializzare e chiudere il dispositivo audio (`InitAudioDevice()` / `CloseAudioDevice()`)
 - [x] Caricare e riprodurre la **musica di sottofondo** in loop (`LoadMusicStream` / `UpdateMusicStream`)
 - [x] Caricare e riprodurre gli **effetti sonori (FX)**:
@@ -26,7 +26,7 @@ Elenco aggiornato delle attività ancora aperte rispetto alle slide ufficiali AI
   - [x] Esplosione nemico
   - [x] Esplosione / perdita vita giocatore
 
-### Gestione Memoria Asset (Slide p. 21)
+### Gestione Memoria Asset
 - [x] Object Pooling
 - [x] Verificare che ogni `LoadTexture`, `LoadSound`, `LoadMusicStream` e `LoadImage` abbia il corrispettivo `Unload*` prima di `CloseAudioDevice()` e `CloseWindow()`
 
@@ -34,26 +34,26 @@ Elenco aggiornato delle attività ancora aperte rispetto alle slide ufficiali AI
 
 ## 2. Requisiti BONUS (Per il massimo punteggio)
 
-- [x] **Window Icon** (Slide p. 13): impostare l'icona della finestra con `LoadImage` $\rightarrow$ `SetWindowIcon` $\rightarrow$ `UnloadImage`
-- [x] **Splash Screen con Menu grafico** (Slide p. 13): arricchire `STATE_MENU` con logo/sfondo di `1945`
-- [x] **Sprite Atlas** (Slide p. 14): usare un unico spritesheet/atlas con `DrawTextureRec`/`DrawTexturePro` invece di immagini singole
-- [x] **Perks** (Slide p. 20):
+- [x] **Window Icon**: impostare l'icona della finestra con `LoadImage` $\rightarrow$ `SetWindowIcon` $\rightarrow$ `UnloadImage`
+- [x] **Splash Screen con Menu grafico**: arricchire `STATE_MENU` con logo/sfondo di `1945`
+- [x] **Sprite Atlas**: usare un unico spritesheet/atlas con `DrawTextureRec`/`DrawTexturePro` invece di immagini singole
+- [x] **Perks**:
   - [x] Aggiungere `aiv_vector_t perks` (pooling/spawning casuale alla distruzione dei nemici)
   - [x] Perk **Life +1** (aggiunge una vita fino a un tetto massimo)
   - [x] Perk **Special Bullets** (potenzia lo sparo, es. triplo/potenziato, con animazione di sparo dedicata)
   - [x] Aggiungere unit test in `tests/test_entities.c` per la raccolta e gli effetti dei Perks
-- [ ] **Boss Fight** (Slide p. 18):
-  - [ ] Spawn del Boss a fine ondata/soglia punteggio
-  - [ ] Pattern di movimento e attacco dedicati + barra vita del Boss
-  - [ ] Aggiungere unit test per danno e sconfitta del Boss
+- [x] **Boss Fight**:
+  - [x] Spawn del Boss a fine ondata/soglia punteggio
+  - [x] Pattern di movimento e attacco dedicati + barra vita del Boss
+  - [x] Aggiungere unit test per danno e sconfitta del Boss
 
 ---
 
-## 3. Consegna Finale GitHub (Slide p. 22)
+## 3. Consegna Finale GitHub
 
-- [ ] Eseguire tutta la suite di unit test (`ctest --test-dir build --output-on-failure`) con 100% pass
+- [x] Eseguire tutta la suite di unit test (`ctest --test-dir build --output-on-failure`) con 100% pass
 - [ ] Aggiornare `README.md` (descrizione, controlli definitivi, guida sviluppatori, screenshot/GIF)
-- [ ] Compilare in modalità **Release** (`cmake -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release --config Release`)
+- [x] Compilare in modalità **Release** (`cmake -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release --config Release`)
 - [ ] Creare una **GitHub Release** (es. `v1.0.0`) allegando lo zip con `game1945.exe` + cartella `assets` pronti da giocare
 - [ ] Registrare il **video dimostrativo** del gameplay completo (menu, gioco, collisioni, perks/boss, game over)
 
