@@ -1,8 +1,13 @@
 # 1945 — Arcade Vertical Shoot 'em Up (C99 + Raylib)
 
+<img width="480" height="374" alt="menu_start" src="https://github.com/user-attachments/assets/d561b314-1f22-42e1-92bc-7cad2e02648f" />
+<img width="480" height="374" alt="combat" src="https://github.com/user-attachments/assets/4ff7bc9f-245d-4d10-8702-01ebdaaab441" />
+<img width="480" height="374" alt="boss" src="https://github.com/user-attachments/assets/9c80cbd0-8ca3-495c-9458-a4352afb02ba" />
+
 Ho realizzato questo progetto come clone del classico shoot 'em up arcade verticale **1945**, sviluppato in **C99 puro** con **raylib**, **CMake** e la libreria di strutture dati **aiv-collections**.
 
-L'obiettivo principale che mi sono posto non è stato solo replicare il gameplay arcade, ma costruire un'architettura pulita, modulare, testabile in modalità headless e priva di allocazioni dinamiche superflue durante il game loop.
+L'obiettivo principale che mi sono posto non è stato solo replicare 
+il gameplay arcade, ma costruire un'architettura pulita, modulare, testabile in modalità headless e priva di allocazioni dinamiche superflue durante il game loop.
 
 ---
 
