@@ -40,6 +40,12 @@
 #define PLAYER_MAX_LIVES         5
 #define PERK_WEAPON_DURATION     8.0f
 
+/* Costanti Boss */
+#define BOSS_SPAWN_EVERY_WAVES   3
+#define BOSS_BASE_HP             400
+#define BOSS_SCORE_REWARD        1500
+#define BOSS_TARGET_Y            82.0f
+
 /* ============================================================================
  * TIPI DI DATO (enum e typedef struct)
  * ============================================================================ */
@@ -89,6 +95,20 @@ typedef struct {
 } Enemy;
 
 typedef struct {
+    bool active;
+    bool entering;     /* true mentre scende dall'alto fino a BOSS_TARGET_Y */
+    Vector2 pos;
+    Vector2 size;
+    float vx;
+    int hp;
+    int maxHp;
+    float fireTimer;
+    float burstTimer;
+    float hitFlash;    /* Breve flash bianco quando colpito */
+    int lastBossWave;  /* Evita di respawnare il boss nella stessa wave */
+} Boss;
+
+typedef struct {
     Vector2 pos;
     Vector2 vel;
     float life;
@@ -128,6 +148,7 @@ typedef struct {
     Player player;
     GameAudio audio;
     GameAssets assets;
+    Boss boss;
 
     aiv_vector_t bullets;       /* Bullet */
     aiv_vector_t enemies;       /* Enemy */

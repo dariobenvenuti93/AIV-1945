@@ -147,7 +147,7 @@ static void DrawHUD(const Game *g) {
     /* Wave & stato Audio */
     snprintf(buf, sizeof(buf), "WAVE %d", g->wave);
     DrawText(buf, 345, hudY + 12, 16, SKYBLUE);
-    DrawText(g->audio.muted ? "M: AUDIO OFF" : "M: AUDIO ON", 345, hudY + 36, 14, LIGHTGRAY);
+    DrawText(g->audio.muted ? "M: AUDIO ON" : "M: AUDIO OFF", 345, hudY + 36, 14, LIGHTGRAY);
 
     /* Logo 1945 a destra */
     if (g->assets.loaded) {
@@ -159,6 +159,7 @@ static void DrawHUD(const Game *g) {
         DrawText("1945", SCREEN_WIDTH - 104, hudY + 20, 24, GOLD);
     }
 
+    /* Barra del tempo rimasto POW */
     if (g->player.weaponBoostTimer > 0.0f) {
         float ratio = g->player.weaponBoostTimer / PERK_WEAPON_DURATION;
         int powX = 210;
@@ -167,6 +168,21 @@ static void DrawHUD(const Game *g) {
         DrawText("POW", powX, powY, 14, GOLD);
         DrawRectangle(powX + 40, powY + 2, 80, 10, DARKGRAY);
         DrawRectangle(powX + 40, powY + 2, (int)(90.0f * ratio), 10, GOLD);
+    }
+
+    /* Barra di vita del boss */
+    if (g->boss.active) {
+        int barW = 280;
+        int barH = 12;
+        int barX = (SCREEN_WIDTH - barW) / 2;
+        int barY = 12;
+        float ratio = (g->boss.maxHp > 0) ? ((float)g->boss.hp / (float)g->boss.maxHp) : 0.0f;
+        if (ratio < 0.0f) ratio = 0.0f;
+
+        DrawText("BOSS", barX - 48, barY - 1, 14, RED);
+        DrawRectangle(barX - 2, barY - 2, barW + 4, barH + 4, BLACK);
+        DrawRectangle(barX, barY, barW, barH, DARKGRAY);
+        DrawRectangle(barX, barY, (int)((float)barW * ratio), barH, (ratio <= 0.5f) ? ORANGE : RED);
     }
 }
 
@@ -220,6 +236,7 @@ void ResetGame(Game *g) {
         .propAnim = 0.0f,
         .weaponBoostTimer = 0.0f
     };
+    g->boss = (Boss){ 0 };
 
     g->score = 0;
     g->wave = 1;
@@ -256,6 +273,7 @@ void UpdateGame(Game *g, float dt) {
         case STATE_PLAYING:
             UpdatePlayer(g, dt);
             UpdateEnemies(g, dt);
+            UpdateBoss(g, dt);
             UpdateBullets(g, dt);
             UpdatePerks(g, dt);
             break;
@@ -280,6 +298,7 @@ void DrawGame(const Game *g) {
 
     if (g->state == STATE_PLAYING || g->state == STATE_GAMEOVER) {
         DrawPerks(&g->perks, &g->assets);
+        DrawBoss(&g->boss, &g->assets);
         for (size_t i = 0; i < g->enemies.count; i++) {
             DrawEnemy((const Enemy *)aiv_vector_at(&g->enemies, i), &g->assets);
         }

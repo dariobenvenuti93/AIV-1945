@@ -104,6 +104,9 @@ void InitGameAssets(GameAssets *assets) {
         assets->enemyBomberFrames[i] = AtlasRect(368.0f + i * 66.0f, 236.0f, 63.0f, 63.0f, sx, sy);
     }
 
+    /* Bombardiere Boss (riga in alto, ultimo sprite grande a destra) */
+    assets->boss = (Rectangle){ 798.0f, 6.0f, 94.0f, 94.0f };
+
     /* ---- Proiettili (riga y=169 per player, colonna x=268 per nemici) ---- */
     assets->bulletPlayer = AtlasRect(38.0f, 170.0f, 30.0f, 30.0f, sx, sy);
     assets->bulletEnemy  = AtlasRect(269.0f, 104.0f, 30.0f, 30.0f, sx, sy);

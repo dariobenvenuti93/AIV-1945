@@ -132,6 +132,54 @@ void SpawnEnemy(Game *g) {
     aiv_vector_add(&g->enemies, &e);
 }
 
+void SpawnPerk(aiv_vector_t *perks, Vector2 pos, PerkType type) {
+    Perk pk = {
+        .pos = pos,
+        .vel = (Vector2){ 0.0f, 85.0f },
+        .size = (Vector2){ 26.0f, 26.0f },
+        .type = type,
+        .animTimer = 0.0f
+    };
+    aiv_vector_add(perks, &pk);
+}
+
+void MaybeSpawnPerk(aiv_vector_t *perks, Vector2 pos, EnemyType killedType) {
+    /* I Bomber droppano sempre un perk; gli altri nemici hanno il 18% di probabilita' */
+    int dropChance = (killedType == ENEMY_BOMBER) ? 100 : 18;
+    if (GetRandomValue(1, 100) > dropChance) {
+        return;
+    }
+
+    int roll = GetRandomValue(1, 100);
+    PerkType type = PERK_WEAPON;
+    if (roll <= 15) {
+        type = PERK_LIFE;   /* 15%: +1 Vita */
+    } else if (roll <= 50) {
+        type = PERK_HEAL;   /* 35%: +40 HP */
+    } else {
+        type = PERK_WEAPON; /* 50%: POW sparo triplo */
+    }
+
+    SpawnPerk(perks, pos, type);
+}
+
+void SpawnBoss(Game *g) {
+    int tier = g->wave / BOSS_SPAWN_EVERY_WAVES;
+    if (tier < 1) tier = 1;
+
+    g->boss.active = true;
+    g->boss.entering = true;
+    g->boss.pos = (Vector2){ SCREEN_WIDTH * 0.5f, -70.0f };
+    g->boss.size = (Vector2){ 88.0f, 76.0f };
+    g->boss.vx = 95.0f + (float)(tier - 1) * 15.0f;
+    g->boss.maxHp = BOSS_BASE_HP + (tier - 1) * 200;
+    g->boss.hp = g->boss.maxHp;
+    g->boss.fireTimer = 1.0f;
+    g->boss.burstTimer = 2.2f;
+    g->boss.hitFlash = 0.0f;
+    g->boss.lastBossWave = g->wave;
+}
+
 /* ============================================================================
  * DANNO AL GIOCATORE (Energia -> Perdita Vita -> Blocco 3s + Blink -> GameOver)
  * ============================================================================ */
@@ -241,7 +289,7 @@ void UpdatePlayer(Game *g, float dt) {
 
 void UpdateEnemies(Game *g, float dt) {
     g->spawnTimer -= dt;
-    if (g->spawnTimer <= 0.0f) {
+    if (!g->boss.active && g->spawnTimer <= 0.0f) {
         SpawnEnemy(g);
         float baseDelay = 1.25f - (g->wave * 0.08f);
         if (baseDelay < 0.35f) baseDelay = 0.35f;
@@ -264,7 +312,7 @@ void UpdateEnemies(Game *g, float dt) {
             if (e->type == ENEMY_DIAGONAL &&
                 (e->pos.x < 24.0f || e->pos.x > SCREEN_WIDTH - 24.0f)) {
                 e->vel.x = -e->vel.x;
-            }
+                }
         }
 
         if (e->pos.y > PLAYFIELD_HEIGHT + 40.0f) {
@@ -308,7 +356,7 @@ void UpdateEnemies(Game *g, float dt) {
                 SpawnExplosionAnim(&g->explosions, deathPos, isBig);
                 continue;
             }
-        }
+            }
 
         i++;
     }
@@ -375,6 +423,40 @@ void UpdateBullets(Game *g, float dt) {
         bool bulletRemoved = false;
 
         if (b->fromPlayer) {
+            /* Controllo collisione con il Boss */
+            if (g->boss.active && !g->boss.entering) {
+                Rectangle bossRect = GetEntityRect(g->boss.pos, g->boss.size);
+                if (CheckCollisionRecs(GetEntityRect(b->pos, b->size), bossRect)) {
+                    Vector2 hitPos = b->pos;
+                    aiv_vector_remove_swap(&g->bullets, i);
+
+                    g->boss.hp -= 10;
+                    g->boss.hitFlash = 0.06f;
+                    SpawnExplosion(&g->particles, hitPos, YELLOW, 4);
+
+                    if (g->boss.hp <= 0) {
+                        Vector2 deathPos = g->boss.pos;
+                        g->boss.active = false;
+                        g->boss.hp = 0;
+
+                        g->score += BOSS_SCORE_REWARD;
+                        if (g->score > g->highScore) {
+                            g->highScore = g->score;
+                        }
+
+                        /* Esplosione multipla + drop garantito */
+                        SpawnExplosion(&g->particles, deathPos, ORANGE, 45);
+                        SpawnExplosionAnim(&g->explosions, deathPos, true);
+                        SpawnExplosionAnim(&g->explosions, (Vector2){ deathPos.x - 28.0f, deathPos.y - 12.0f }, true);
+                        SpawnExplosionAnim(&g->explosions, (Vector2){ deathPos.x + 28.0f, deathPos.y + 12.0f }, true);
+                        PlayEnemyExplosionSound(&g->audio);
+
+                        SpawnPerk(&g->perks, deathPos, PERK_LIFE);
+                    }
+                    continue;
+                }
+            }
+            /* controllo su tutti i nemici normali */
             for (size_t j = 0; j < g->enemies.count; j++) {
                 Enemy *e = (Enemy *)aiv_vector_at(&g->enemies, j);
                 Rectangle enemyRect = GetEntityRect(e->pos, e->size);
@@ -462,6 +544,149 @@ void UpdateExplosions(aiv_vector_t *explosions, float dt) {
             }
         }
         i++;
+    }
+}
+
+void UpdatePerks(Game *g, float dt) {
+    Rectangle playerRect = GetEntityRect(g->player.pos, g->player.size);
+
+    size_t i = 0;
+    while (i < g->perks.count) {
+        Perk *pk = (Perk *)aiv_vector_at(&g->perks, i);
+
+        pk->animTimer += dt;
+        pk->pos.y += pk->vel.y * dt;
+        pk->pos.x += sinf(pk->animTimer * 4.0f) * 28.0f * dt;
+
+        /* Culling fuori schermo */
+        if (pk->pos.y > PLAYFIELD_HEIGHT + 24.0f) {
+            aiv_vector_remove_swap(&g->perks, i);
+            continue;
+        }
+
+        /* Raccolta da parte del giocatore */
+        Rectangle perkRect = GetEntityRect(pk->pos, pk->size);
+        if (g->player.disabledTimer <= 0.0f && CheckCollisionRecs(perkRect, playerRect)) {
+            PerkType picked = pk->type;
+            Vector2 pickPos = pk->pos;
+            aiv_vector_remove_swap(&g->perks, i);
+
+            Color fxColor = GOLD;
+            switch (picked) {
+                case PERK_LIFE:
+                    if (g->player.lives < PLAYER_MAX_LIVES) {
+                        g->player.lives++;
+                    } else {
+                        g->score += 250;
+                    }
+                    fxColor = LIME;
+                    break;
+
+                case PERK_HEAL:
+                    g->player.hp += 40;
+                    if (g->player.hp > g->player.maxHp) {
+                        g->player.hp = g->player.maxHp;
+                    }
+                    fxColor = SKYBLUE;
+                    break;
+
+                case PERK_WEAPON:
+                    g->player.weaponBoostTimer = PERK_WEAPON_DURATION;
+                    fxColor = GOLD;
+                    break;
+
+                default:
+                    break;
+            }
+
+            g->score += 50;
+            if (g->score > g->highScore) {
+                g->highScore = g->score;
+            }
+            SpawnExplosion(&g->particles, pickPos, fxColor, 10);
+            continue;
+        }
+
+        i++;
+    }
+}
+
+void UpdateBoss(Game *g, float dt) {
+    Boss *b = &g->boss;
+
+    if (!b->active) {
+        if (g->wave % BOSS_SPAWN_EVERY_WAVES == 0 && b->lastBossWave != g->wave) {
+            SpawnBoss(g);
+        }
+        return;
+    }
+
+    if (b->hitFlash > 0.0f) {
+        b->hitFlash -= dt;
+        if (b->hitFlash < 0.0f) b->hitFlash = 0.0f;
+    }
+
+    /* Fase di ingresso dall'alto */
+    if (b->entering) {
+        b->pos.y += 90.0f * dt;
+        if (b->pos.y >= BOSS_TARGET_Y) {
+            b->pos.y = BOSS_TARGET_Y;
+            b->entering = false;
+        }
+        return;
+    }
+
+    /* Fase 2 (enraged) sotto il 50% di HP */
+    bool phase2 = (b->hp <= b->maxHp / 2);
+    float speedMult = phase2 ? 1.45f : 1.0f;
+
+    b->pos.x += b->vx * speedMult * dt;
+    float halfW = b->size.x * 0.5f + 12.0f;
+    if (b->pos.x < halfW) {
+        b->pos.x = halfW;
+        b->vx = fabsf(b->vx);
+    } else if (b->pos.x > SCREEN_WIDTH - halfW) {
+        b->pos.x = SCREEN_WIDTH - halfW;
+        b->vx = -fabsf(b->vx);
+    }
+
+    /* Attacco 1: ventaglio di proiettili */
+    b->fireTimer -= dt;
+    if (b->fireTimer <= 0.0f) {
+        int count = phase2 ? 7 : 5;
+        float spread = phase2 ? 220.0f : 160.0f;
+        Vector2 bSize = { 8.0f, 8.0f };
+        for (int i = 0; i < count; i++) {
+            float t = (count > 1) ? ((float)i / (float)(count - 1) - 0.5f) : 0.0f;
+            Vector2 vel = { t * spread, 210.0f + (phase2 ? 40.0f : 0.0f) };
+            SpawnBullet(&g->bullets, (Vector2){ b->pos.x, b->pos.y + 34.0f }, vel, bSize, false);
+        }
+        b->fireTimer = phase2 ? 1.15f : 1.6f;
+    }
+
+    /* Attacco 2: doppia raffica mirata dai motori laterali */
+    b->burstTimer -= dt;
+    if (b->burstTimer <= 0.0f) {
+        float dx = g->player.pos.x - b->pos.x;
+        float dy = g->player.pos.y - b->pos.y;
+        float len = sqrtf(dx * dx + dy * dy);
+        if (len < 1.0f) len = 1.0f;
+        float spd = phase2 ? 270.0f : 230.0f;
+        Vector2 vel = { (dx / len) * spd, (dy / len) * spd };
+        Vector2 bSize = { 8.0f, 8.0f };
+
+        SpawnBullet(&g->bullets, (Vector2){ b->pos.x - 28.0f, b->pos.y + 20.0f }, vel, bSize, false);
+        SpawnBullet(&g->bullets, (Vector2){ b->pos.x + 28.0f, b->pos.y + 20.0f }, vel, bSize, false);
+        b->burstTimer = phase2 ? 1.6f : 2.4f;
+    }
+
+    /* Collisione corpo Boss <-> Player */
+    if (g->player.disabledTimer <= 0.0f && g->player.invulnTimer <= 0.0f) {
+        Rectangle bossRect = GetEntityRect(b->pos, b->size);
+        Rectangle playerRect = GetEntityRect(g->player.pos, g->player.size);
+        if (CheckCollisionRecs(bossRect, playerRect)) {
+            DamagePlayer(g, 35);
+        }
     }
 }
 
@@ -569,101 +794,6 @@ void DrawExplosions(const aiv_vector_t *explosions, const GameAssets *assets) {
     }
 }
 
-void SpawnPerk(aiv_vector_t *perks, Vector2 pos, PerkType type) {
-    Perk pk = {
-        .pos = pos,
-        .vel = (Vector2){ 0.0f, 85.0f },
-        .size = (Vector2){ 26.0f, 26.0f },
-        .type = type,
-        .animTimer = 0.0f
-    };
-    aiv_vector_add(perks, &pk);
-}
-
-void MaybeSpawnPerk(aiv_vector_t *perks, Vector2 pos, EnemyType killedType) {
-    /* I Bomber droppano sempre un perk; gli altri nemici hanno il 18% di probabilita' */
-    int dropChance = (killedType == ENEMY_BOMBER) ? 100 : 18;
-    if (GetRandomValue(1, 100) > dropChance) {
-        return;
-    }
-
-    int roll = GetRandomValue(1, 100);
-    PerkType type = PERK_WEAPON;
-    if (roll <= 15) {
-        type = PERK_LIFE;   /* 15%: +1 Vita */
-    } else if (roll <= 50) {
-        type = PERK_HEAL;   /* 35%: +40 HP */
-    } else {
-        type = PERK_WEAPON; /* 50%: POW sparo triplo */
-    }
-
-    SpawnPerk(perks, pos, type);
-}
-
-void UpdatePerks(Game *g, float dt) {
-    Rectangle playerRect = GetEntityRect(g->player.pos, g->player.size);
-
-    size_t i = 0;
-    while (i < g->perks.count) {
-        Perk *pk = (Perk *)aiv_vector_at(&g->perks, i);
-
-        pk->animTimer += dt;
-        pk->pos.y += pk->vel.y * dt;
-        pk->pos.x += sinf(pk->animTimer * 4.0f) * 28.0f * dt;
-
-        /* Culling fuori schermo */
-        if (pk->pos.y > PLAYFIELD_HEIGHT + 24.0f) {
-            aiv_vector_remove_swap(&g->perks, i);
-            continue;
-        }
-
-        /* Raccolta da parte del giocatore */
-        Rectangle perkRect = GetEntityRect(pk->pos, pk->size);
-        if (g->player.disabledTimer <= 0.0f && CheckCollisionRecs(perkRect, playerRect)) {
-            PerkType picked = pk->type;
-            Vector2 pickPos = pk->pos;
-            aiv_vector_remove_swap(&g->perks, i);
-
-            Color fxColor = GOLD;
-            switch (picked) {
-                case PERK_LIFE:
-                    if (g->player.lives < PLAYER_MAX_LIVES) {
-                        g->player.lives++;
-                    } else {
-                        g->score += 250;
-                    }
-                    fxColor = LIME;
-                    break;
-
-                case PERK_HEAL:
-                    g->player.hp += 40;
-                    if (g->player.hp > g->player.maxHp) {
-                        g->player.hp = g->player.maxHp;
-                    }
-                    fxColor = SKYBLUE;
-                    break;
-
-                case PERK_WEAPON:
-                    g->player.weaponBoostTimer = PERK_WEAPON_DURATION;
-                    fxColor = GOLD;
-                    break;
-
-                default:
-                    break;
-            }
-
-            g->score += 50;
-            if (g->score > g->highScore) {
-                g->highScore = g->score;
-            }
-            SpawnExplosion(&g->particles, pickPos, fxColor, 10);
-            continue;
-        }
-
-        i++;
-    }
-}
-
 void DrawPerks(const aiv_vector_t *perks, const GameAssets *assets) {
     for (size_t i = 0; i < perks->count; i++) {
         const Perk *pk = (const Perk *)aiv_vector_at(perks, i);
@@ -693,5 +823,26 @@ void DrawPerks(const aiv_vector_t *perks, const GameAssets *assets) {
             DrawRectangleLinesEx(r, 2.0f, WHITE);
             DrawText(label, (int)pk->pos.x - 10, (int)pk->pos.y - 5, 10, BLACK);
         }
+    }
+}
+
+void DrawBoss(const Boss *boss, const GameAssets *assets) {
+    if (!boss || !boss->active) return;
+
+    Color tint = WHITE;
+    if (boss->hitFlash > 0.0f) {
+        tint = (Color){ 255, 180, 180, 255 };
+    } else if (boss->hp <= boss->maxHp / 2) {
+        tint = (Color){ 255, 210, 210, 255 };
+    }
+
+    if (assets && assets->loaded) {
+        Rectangle dst = { boss->pos.x, boss->pos.y, 108.0f, 108.0f };
+        DrawTexturePro(assets->atlas, assets->boss, dst,
+                       (Vector2){ 54.0f, 54.0f }, 180.0f, tint);
+    } else {
+        Rectangle r = GetEntityRect(boss->pos, boss->size);
+        DrawRectangleRec(r, DARKGREEN);
+        DrawRectangleLinesEx(r, 2.0f, RED);
     }
 }

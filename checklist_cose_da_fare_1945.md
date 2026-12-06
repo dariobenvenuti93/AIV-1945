@@ -37,11 +37,11 @@ Elenco aggiornato delle attività ancora aperte rispetto alle slide ufficiali AI
 - [x] **Window Icon** (Slide p. 13): impostare l'icona della finestra con `LoadImage` $\rightarrow$ `SetWindowIcon` $\rightarrow$ `UnloadImage`
 - [x] **Splash Screen con Menu grafico** (Slide p. 13): arricchire `STATE_MENU` con logo/sfondo di `1945`
 - [x] **Sprite Atlas** (Slide p. 14): usare un unico spritesheet/atlas con `DrawTextureRec`/`DrawTexturePro` invece di immagini singole
-- [ ] **Perks** (Slide p. 20):
-  - [ ] Aggiungere `aiv_vector_t perks` (pooling/spawning casuale alla distruzione dei nemici)
-  - [ ] Perk **Life +1** (aggiunge una vita fino a un tetto massimo)
-  - [ ] Perk **Special Bullets** (potenzia lo sparo, es. triplo/potenziato, con animazione di sparo dedicata)
-  - [ ] Aggiungere unit test in `tests/test_entities.c` per la raccolta e gli effetti dei Perks
+- [x] **Perks** (Slide p. 20):
+  - [x] Aggiungere `aiv_vector_t perks` (pooling/spawning casuale alla distruzione dei nemici)
+  - [x] Perk **Life +1** (aggiunge una vita fino a un tetto massimo)
+  - [x] Perk **Special Bullets** (potenzia lo sparo, es. triplo/potenziato, con animazione di sparo dedicata)
+  - [x] Aggiungere unit test in `tests/test_entities.c` per la raccolta e gli effetti dei Perks
 - [ ] **Boss Fight** (Slide p. 18):
   - [ ] Spawn del Boss a fine ondata/soglia punteggio
   - [ ] Pattern di movimento e attacco dedicati + barra vita del Boss

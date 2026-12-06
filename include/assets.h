@@ -20,10 +20,13 @@ typedef struct {
     bool loaded;
 
     Rectangle playerFrames[PLAYER_ANIM_FRAMES];
+
     Rectangle enemyFighter;
     Rectangle enemyDiagonal;
     Rectangle enemyZigzag;
     Rectangle enemyBomberFrames[BOMBER_ANIM_FRAMES];
+
+    Rectangle boss;
 
     Rectangle bulletPlayer;
     Rectangle bulletEnemy;

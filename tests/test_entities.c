@@ -205,3 +205,34 @@ CLOVE_TEST(PerkPickupAppliesEffects) {
     CLOVE_INT_EQ(90, testGame.player.hp);
     CLOVE_IS_TRUE(testGame.player.weaponBoostTimer > 0.0f);
 }
+
+CLOVE_TEST(SpawnBossInitializesActiveStateAndHp) {
+    testGame.wave = BOSS_SPAWN_EVERY_WAVES;
+    SpawnBoss(&testGame);
+
+    CLOVE_IS_TRUE(testGame.boss.active);
+    CLOVE_IS_TRUE(testGame.boss.entering);
+    CLOVE_INT_EQ(BOSS_BASE_HP, testGame.boss.hp);
+    CLOVE_INT_EQ(BOSS_BASE_HP, testGame.boss.maxHp);
+    CLOVE_INT_EQ(BOSS_SPAWN_EVERY_WAVES, testGame.boss.lastBossWave);
+}
+
+CLOVE_TEST(PlayerBulletDefeatsBossAndSpawnsLifePerk) {
+    testGame.wave = BOSS_SPAWN_EVERY_WAVES;
+    SpawnBoss(&testGame);
+    testGame.boss.entering = false;
+    testGame.boss.pos = (Vector2){ 320.0f, BOSS_TARGET_Y };
+    testGame.boss.hp = 10;
+
+    SpawnBullet(&testGame.bullets,
+                testGame.boss.pos,
+                (Vector2){ 0.0f, -500.0f },
+                (Vector2){ 6.0f, 14.0f },
+                true);
+
+    UpdateBullets(&testGame, 0.016f);
+
+    CLOVE_IS_FALSE(testGame.boss.active);
+    CLOVE_INT_EQ(BOSS_SCORE_REWARD, testGame.score);
+    CLOVE_SIZET_EQ(1, testGame.perks.count);
+}
