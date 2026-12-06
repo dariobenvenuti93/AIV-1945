@@ -54,9 +54,9 @@ Elenco aggiornato delle attività ancora aperte rispetto alle specifiche.
 - [x] Eseguire tutta la suite di unit test (`ctest --test-dir build --output-on-failure`) con 100% pass
 - [ ] Aggiornare `README.md` (descrizione, controlli definitivi, guida sviluppatori, screenshot/GIF)
 - [x] Compilare in modalità **Release** (`cmake -B build-release -DCMAKE_BUILD_TYPE=Release && cmake --build build-release --config Release`)
-- [ ] Creare una **GitHub Release** (es. `v1.0.0`) allegando lo zip con `game1945.exe` + cartella `assets` pronti da giocare
-- [ ] Registrare il **video dimostrativo** del gameplay completo (menu, gioco, collisioni, perks/boss, game over)
-
+- [x] Creare una **GitHub Release** (es. `v1.0.0`) allegando lo zip con `game1945.exe` + cartella `assets` pronti da giocare
+- [x] Registrare il **video dimostrativo** del gameplay completo (menu, gioco, collisioni, perks/boss, game over)
+-[x] Condividere video, release zippata e link al github sulla cartella condivisa Google Drive.
 ---
 
 ### Extra
