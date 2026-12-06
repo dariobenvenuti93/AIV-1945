@@ -75,9 +75,12 @@ endif()
 # 4. Eseguibile principale del gioco
 # ============================================================================
 
-add_executable(game1945
-        src/main.c
-)
+set(GAME_SOURCES src/main.c)
+if(WIN32)
+    list(APPEND GAME_SOURCES assets/app.rc)
+endif()
+
+add_executable(game1945 ${GAME_SOURCES})
 target_link_libraries(game1945 PRIVATE game1945_core)
 
 # Copia automatica della cartella assets accanto all'eseguibile (se presente)

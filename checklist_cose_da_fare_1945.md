@@ -59,6 +59,12 @@ Elenco aggiornato delle attività ancora aperte rispetto alle specifiche.
 
 ---
 
+### Extra
+
+- [x] Aggiungere icona all'eseguibile che viene creato.
+
+---
+
 ## Già Completato
 - [x] Struttura modulare C99 (`include`, `src/`, `tests/`, `extern/aiv-collections/`)
 - [x] Migrazione a `aiv-collections` (`aiv_vector_t` + fix bug di `aiv_dictionary.c`)
