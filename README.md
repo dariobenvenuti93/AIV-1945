@@ -204,6 +204,30 @@ cmake --build build-release
 
 ---
 
+### Nota per Visual Studio / MSVC (Windows)
+
+Se CMake utilizza il generatore **Visual Studio** (*multi-config*), l'opzione `-DCMAKE_BUILD_TYPE` viene ignorata e gli eseguibili (insieme alla cartella `assets/`) vengono creati nella sottocartella della configurazione scelta (`build/Debug/` o `build/Release/`) anziché direttamente in `build/`.
+
+**Build ed esecuzione in Debug:**
+```powershell
+cmake -B build -DBUILD_TESTS=ON
+cmake --build build --config Debug
+.\build\Debug\game1945.exe
+```
+
+**Esecuzione degli Unit Test (CTest):**
+```powershell
+ctest --test-dir build -C Debug --output-on-failure
+```
+
+**Build ed esecuzione in Release:**
+```powershell
+cmake --build build --config Release
+.\build\Release\game1945.exe
+```
+
+---
+
 ## Crediti
 
 - **Sprite Atlas (`1945_atlas.png`):** Ari Feldman (classic 1945 sprite sheet).
